@@ -1,0 +1,9 @@
+GitHub Pages ke liye read-only publish site ready hai. Deployment output mein editor aur editing controls nahi honge; current page home page hoga aur sidebar se workspace ke pages/subpages khulenge. Abhi workspace ke saare pages published sidebar mein accessible honge.
+
+Local build successful raha: npm run publish:site. Files: [Pages workflow](/Users/deepakkushwaha/Documents/Repos/Notion Style Editor/.github/workflows/publish-pages.yml) aur [static site builder](/Users/deepakkushwaha/Documents/Repos/Notion Style Editor/scripts/build-published-site.mjs).
+
+Live karne ke liye GitHub par:
+1. Settings → Pages → Build and deployment → Source mein GitHub Actions select karein. GitHub Pages custom workflow isi source se deploy hota hai. GitHub setup guide
+2. Changes ko dev branch par push karein. Workflow site build karke deploy karega.
+3. Actions → Publish read-only notes mein deployment complete hone par site yahan milegi: deepakkushwaha01.github.io/paper
+Har baar notes edit karne ke baad content/ changes ko dev par push karna hoga; tab live snapshot update hoga. Maine GitHub par changes push nahi kiye aur Pages setting enable nahi ki—ye workspace se available nahi thi.
