@@ -1,0 +1,322 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { Search, House, Clock3, Settings2, ChevronDown, Plus, FolderOpen, ArrowUpFromLine, MoreHorizontal, Menu, Bold, Italic, Underline, Strikethrough, Heading1, Heading2, Heading3, List, ListOrdered, Quote, CheckSquare, Sparkles, Link2, ImagePlus, Minus, FileText, Download, FileCode2, FileSpreadsheet, X, ChevronRight, ChevronUp, PanelLeftClose, Trash2, Copy, Smile, Check, SearchX, FilePlus2, GripVertical, Undo2, Redo2 } from 'lucide-react'
+import './styles.css'
+
+const KEY = 'paper-notes-v1'
+const initial = [
+  { id: 'welcome', title: 'Welcome to Paper', icon: '✳', parentId: null, html: '<p>A quieter place to think. Your pages live in a simple folder, and your ideas stay yours.</p><h2>Make yourself at home</h2><ul><li>Write freely with headings, lists, quotes, and more.</li><li>Add images and keep them with your notes.</li><li>Create pages inside pages to bring a little order to big ideas.</li></ul><blockquote>Good ideas deserve a little room to grow.</blockquote><p>Use the toolbar above, or type <b>/</b> to add a block.</p>', updatedAt: Date.now(), cover: 'sage' },
+  { id: 'ideas', title: 'Ideas to come back to', icon: '💡', parentId: null, html: '<p>A little collection of things worth remembering.</p><ul><li>A weekend with no plans</li><li>Learn to make fresh pasta</li><li>Build a tiny reading nook</li></ul>', updatedAt: Date.now() - 86400000, cover: '' },
+]
+
+const readState = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v?.pages) ? v : { pages: initial, currentId: 'welcome', favorites: [] } } catch { return { pages: initial, currentId: 'welcome', favorites: [] } } }
+const uid = () => crypto.randomUUID?.() || Math.random().toString(36).slice(2)
+const esc = (s='') => s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+function markdown(html='') {
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const walk = (n) => {
+    if (n.nodeType === Node.TEXT_NODE) return n.textContent
+    if (n.nodeType !== Node.ELEMENT_NODE) return ''
+    const children = [...n.childNodes].map(walk).join('')
+    const tag = n.tagName.toLowerCase()
+    if (tag === 'h1') return `# ${children}\n\n`; if (tag === 'h2') return `## ${children}\n\n`; if (tag === 'h3') return `### ${children}\n\n`
+    if (tag === 'strong' || tag === 'b') return `**${children}**`; if (tag === 'em' || tag === 'i') return `*${children}*`; if (tag === 'u') return `<u>${children}</u>`; if (tag === 's' || tag === 'strike') return `~~${children}~~`
+    if (tag === 'a') return `[${children}](${n.getAttribute('href') || ''})`; if (tag === 'img') return `![${n.getAttribute('alt') || 'image'}](${n.getAttribute('src') || ''})`
+    if (tag === 'li') return `${n.parentElement?.tagName === 'OL' ? '1.' : '-'} ${children}\n`; if (tag === 'blockquote') return children.trim().split('\n').map(x => `> ${x}`).join('\n') + '\n\n'; if (tag === 'hr') return '---\n\n'
+    if (tag === 'pre') return `\`\`\`\n${n.textContent}\n\`\`\`\n\n`; if (tag === 'code') return `\`${children}\``
+    if (tag === 'table') { const rows=[...n.querySelectorAll('tr')].map(tr=>'| '+[...tr.children].map(td=>td.textContent.trim()).join(' | ')+' |'); if(rows.length>1)rows.splice(1,0,'| '+[...n.querySelector('tr').children].map(()=> '---').join(' | ')+' |'); return rows.join('\n')+'\n\n' }
+    if (tag === 'br') return '\n'; if (tag === 'p' || tag === 'div') return `${children}\n\n`; if (tag === 'ul' || tag === 'ol') return `${children}\n`
+    return children
+  }
+  return [...doc.body.childNodes].map(walk).join('').trim() + '\n'
+}
+const escapeHtml = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
+function markdownToHtml(source) {
+  const inline = value => escapeHtml(value).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/!\[([^\]]*)\]\(([^)]+)\)/g,'<img alt="$1" src="$2">').replace(/\[([^\]]+)\]\(([^)]+)\)/g,'<a href="$2">$1</a>').replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/__(.+?)__/g,'<strong>$1</strong>').replace(/~~(.+?)~~/g,'<s>$1</s>').replace(/(^|[^*])\*([^*]+)\*/g,'$1<em>$2</em>')
+  const lines=source.replace(/\r/g,'').split('\n'), out=[];let i=0
+  while(i<lines.length){const line=lines[i];if(!line.trim()){i++;continue}
+    if(/^```/.test(line)){const code=[];i++;while(i<lines.length&&!/^```/.test(lines[i]))code.push(lines[i++]);i++;out.push(`<pre><code>${escapeHtml(code.join('\n'))}</code></pre>`);continue}
+    const heading=line.match(/^(#{1,6})\s+(.+)$/);if(heading){out.push(`<h${Math.min(heading[1].length,3)}>${inline(heading[2])}</h${Math.min(heading[1].length,3)}>`);i++;continue}
+    if(/^\s*(---+|___+|\*\*\*+)\s*$/.test(line)){out.push('<hr>');i++;continue}
+    if(/^>\s?/.test(line)){const group=[];while(i<lines.length&&/^>\s?/.test(lines[i]))group.push(inline(lines[i++].replace(/^>\s?/,'')));out.push(`<blockquote><p>${group.join('<br>')}</p></blockquote>`);continue}
+    if(/^\s*[-*+]\s+/.test(line)||/^\s*\d+\.\s+/.test(line)){const ordered=/^\s*\d+\.\s+/.test(line),tag=ordered?'ol':'ul',items=[];while(i<lines.length&&(/^\s*[-*+]\s+/.test(lines[i])||/^\s*\d+\.\s+/.test(lines[i]))){let text=lines[i++].replace(/^\s*(?:[-*+]\s+|\d+\.\s+)/,'');const task=text.match(/^\[([ xX])\]\s*(.*)$/);items.push(`<li>${task?`<input type="checkbox" ${task[1].toLowerCase()==='x'?'checked':''}> ${inline(task[2])}`:inline(text)}</li>`)}out.push(`<${tag}>${items.join('')}</${tag}>`);continue}
+    if(line.includes('|')&&i+1<lines.length&&/^\s*\|?\s*:?-{3,}/.test(lines[i+1])){const parseRow=s=>s.trim().replace(/^\||\|$/g,'').split('|').map(x=>x.trim());const head=parseRow(lines[i++]);i++;const body=[];while(i<lines.length&&lines[i].includes('|'))body.push(parseRow(lines[i++]));out.push(`<table><thead><tr>${head.map(x=>`<th>${inline(x)}</th>`).join('')}</tr></thead><tbody>${body.map(row=>`<tr>${head.map((_,n)=>`<td>${inline(row[n]||'')}</td>`).join('')}</tr>`).join('')}</tbody></table>`);continue}
+    const para=[inline(line)];i++;while(i<lines.length&&lines[i].trim()&&!/^(#{1,6}\s|```|>\s?|\s*[-*+]\s+|\s*\d+\.\s+|\s*(---+|___+|\*\*\*+)\s*$)/.test(lines[i]))para.push(inline(lines[i++]));out.push(`<p>${para.join('<br>')}</p>`)
+  }
+  return out.join('')
+}
+const safePath = path => {const parts=[];for(const part of path.replaceAll('\\','/').split('/')){if(!part||part==='.')continue;if(part==='..')parts.pop();else parts.push(part)}return parts.join('/')}
+function sanitizeImportedHtml(source,readOnly=false) {
+  const doc=new DOMParser().parseFromString(source,'text/html'), allowed=new Set(['P','DIV','BR','H1','H2','H3','H4','H5','H6','UL','OL','LI','STRONG','B','EM','I','U','S','DEL','SPAN','FONT','MARK','A','BLOCKQUOTE','PRE','CODE','HR','IMG','FIGURE','FIGCAPTION','TABLE','THEAD','TBODY','TR','TH','TD','INPUT','DETAILS','SUMMARY'])
+  const clean=node=>{if(node.nodeType===Node.TEXT_NODE)return document.createTextNode(node.textContent);if(node.nodeType!==Node.ELEMENT_NODE)return document.createDocumentFragment();const tag=node.tagName;if(['SCRIPT','STYLE','IFRAME','OBJECT','EMBED','FORM','SVG','VIDEO','AUDIO'].includes(tag))return document.createDocumentFragment();const children=[...node.childNodes].map(clean);if(!allowed.has(tag)){const fragment=document.createDocumentFragment();children.forEach(child=>fragment.append(child));return fragment}const element=document.createElement(tag.toLowerCase());for(const attr of ['href','src','alt','title','width','height','colspan','rowspan','color','class']){const value=node.getAttribute(attr);if(value!==null){if((attr==='href'||attr==='src')&&/^\s*javascript:/i.test(value))continue;if(attr==='color'&&!/^(#[\da-f]{3,8}|[a-z]+)$/i.test(value))continue;if(attr==='class'){const safe=value.split(/\s+/).filter(name=>['callout','todo-block','equation-block','synced-block','synced-label','synced-content','toggle-content'].includes(name));if(safe.length)element.className=safe.join(' ');continue}element.setAttribute(attr,value)}}if(['SPAN','FONT','MARK','DIV'].includes(tag)){if(node.style?.color)element.style.color=node.style.color;if(node.style?.backgroundColor)element.style.backgroundColor=node.style.backgroundColor}if(tag==='DETAILS'&&node.open)element.setAttribute('open','');if(tag==='INPUT'){element.type='checkbox';if(node.checked||node.hasAttribute('checked'))element.setAttribute('checked','');if(readOnly)element.disabled=true}children.forEach(child=>element.append(child));return element}
+  const root=document.createElement('div');[...doc.body.childNodes].map(clean).forEach(node=>root.append(node));return root.innerHTML
+}
+const fileAsDataUrl = file => new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(file)})
+async function unzipNotionExport(file) {
+  const buffer=await file.arrayBuffer(),view=new DataView(buffer),bytes=new Uint8Array(buffer);let end=-1
+  for(let i=bytes.length-22;i>=Math.max(0,bytes.length-65558);i--)if(view.getUint32(i,true)===0x06054b50){end=i;break}
+  if(end<0)throw Error('This ZIP file could not be read')
+  const count=view.getUint16(end+10,true),directoryOffset=view.getUint32(end+16,true),decoder=new TextDecoder();let offset=directoryOffset;const files=[]
+  for(let i=0;i<count;i++){
+    if(view.getUint32(offset,true)!==0x02014b50)throw Error('This ZIP file has an unsupported directory format')
+    const method=view.getUint16(offset+10,true),compressedSize=view.getUint32(offset+20,true),nameLength=view.getUint16(offset+28,true),extraLength=view.getUint16(offset+30,true),commentLength=view.getUint16(offset+32,true),localOffset=view.getUint32(offset+42,true)
+    const path=safePath(decoder.decode(bytes.slice(offset+46,offset+46+nameLength)));offset+=46+nameLength+extraLength+commentLength
+    if(!path||path.endsWith('/'))continue
+    const localNameLength=view.getUint16(localOffset+26,true),localExtraLength=view.getUint16(localOffset+28,true),dataOffset=localOffset+30+localNameLength+localExtraLength,compressed=bytes.slice(dataOffset,dataOffset+compressedSize);let content
+    if(method===0)content=compressed
+    else if(method===8&&'DecompressionStream'in window){const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw'));content=new Uint8Array(await new Response(stream).arrayBuffer())}
+    else throw Error('This ZIP uses a compression type this browser cannot open')
+    const name=path.split('/').at(-1),ext=name.split('.').at(-1).toLowerCase(),type=/\.html?$/i.test(name)?'text/html':/\.md$/i.test(name)?'text/markdown':ext==='svg'?'image/svg+xml':['png','jpeg','jpg','gif','webp'].includes(ext)?`image/${ext==='jpg'?'jpeg':ext}`:'application/octet-stream',item=new File([content],name,{type})
+    Object.defineProperty(item,'webkitRelativePath',{value:path});files.push(item)
+  }
+  return files
+}
+function download(name, data, type='text/plain') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000) }
+function App() {
+  const [data, setData] = useState(readState)
+  const { pages, currentId, favorites=[] } = data
+  const [query, setQuery] = useState(''), [searchOpen, setSearchOpen] = useState(false), [modal, setModal] = useState(''), [toast, setToast] = useState(''), [mobileOpen, setMobileOpen] = useState(false), [saved, setSaved] = useState(true), [repoAvailable,setRepoAvailable]=useState(true), [selectionBar, setSelectionBar] = useState(null), [colorOpen,setColorOpen]=useState(false), [collapsed, setCollapsed] = useState([]), [dragId, setDragId] = useState(null), [dropHint, setDropHint] = useState(null), [historyVersion,setHistoryVersion]=useState(0)
+  const editorRef = useRef(null), titleRef = useRef(null), imageRef = useRef(null), importRef = useRef(null), importFolderRef = useRef(null), saveTimer = useRef(null), contentSaveTimer = useRef(null), savedRange = useRef(null), bootRef = useRef(false), userEditedRef = useRef(false), historyRef=useRef({pageId:null,undo:[],redo:[]}), currentIdRef=useRef(currentId), updateEditorHtmlRef=useRef(null)
+  currentIdRef.current=currentId
+  const current = pages.find(p => p.id === currentId)
+  const publishMatch=window.location.pathname.match(/^\/publish(?:\/([^/]+))?\/?$/),isPublishRoute=Boolean(publishMatch),publishPage=publishMatch?.[1]?pages.find(page=>page.id===decodeURIComponent(publishMatch[1])):current
+
+  const persist = (next) => {
+    userEditedRef.current = true
+    setData(next); try { localStorage.setItem(KEY, JSON.stringify(next)) } catch { setToast('Browser storage is full; repository save will still be attempted') } setSaved(false)
+    clearTimeout(saveTimer.current)
+    saveTimer.current = setTimeout(async () => {
+      try { const response=await fetch('/api/workspace',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(next)});if(!response.ok)throw new Error();setRepoAvailable(true);setSaved(true) }
+      catch { setRepoAvailable(false);setSaved(false);setToast('Could not save to this repo. Start the app with npm run dev.') }
+    }, 1000)
+  }
+  useEffect(() => {
+    if(bootRef.current)return;bootRef.current=true
+    const saveFallback=workspace=>fetch('/api/workspace',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(workspace)})
+    fetch('/api/workspace').then(async response=>{
+      setRepoAvailable(true)
+      if(response.ok){const workspace=await response.json();if(!userEditedRef.current&&Array.isArray(workspace.pages)){const next={...workspace,currentId:workspace.pages.some(page=>page.id===workspace.currentId)?workspace.currentId:workspace.pages[0]?.id||null};setData(next);try{localStorage.setItem(KEY,JSON.stringify(next))}catch{};setSaved(true);setTimeout(()=>{const page=next.pages.find(item=>item.id===next.currentId);if(page&&editorRef.current)editorRef.current.innerHTML=page.html||''},0)}}
+      else if(response.status===404&&!userEditedRef.current){const fallback=readState(),saved=await saveFallback(fallback);setRepoAvailable(saved.ok)}
+    }).catch(()=>setRepoAvailable(false))
+  },[])
+  useEffect(() => { if (current && editorRef.current && editorRef.current.innerHTML !== current.html) editorRef.current.innerHTML = current.html || '';historyRef.current={pageId:currentId,undo:[],redo:[]};setHistoryVersion(version=>version+1) }, [currentId])
+  useEffect(() => { const onKey = e => {
+    const mod=e.metaKey||e.ctrlKey,key=e.key.toLowerCase(),inEditor=editorRef.current?.contains(document.activeElement)
+    if(mod&&key==='k'){e.preventDefault();setSearchOpen(true)}
+    else if(mod&&(key==='z'||(e.ctrlKey&&key==='y'))&&inEditor){e.preventDefault();const redo=key==='y'||e.shiftKey
+      if(!performHistory(redo))document.execCommand(redo?'redo':'undo')
+    }
+    if(e.key==='Escape'){setModal('');setSearchOpen(false)}
+  };window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey)},[])
+  useEffect(() => {
+    const onSelection = () => {
+      const sel = window.getSelection()
+      if (!sel || sel.isCollapsed || !sel.rangeCount || !editorRef.current?.contains(sel.anchorNode)) { setSelectionBar(null); return }
+      const rect = sel.getRangeAt(0).getBoundingClientRect()
+      if (!rect.width && !rect.height) return
+      const width=Math.min(294,window.innerWidth-24),height=Math.min(470,window.innerHeight*.76),rightSpace=window.innerWidth-rect.right-12,leftSpace=rect.left-12
+      let left,top
+      if(rightSpace>=width){left=rect.right+10;top=rect.top+rect.height/2-height/2}
+      else if(leftSpace>=width){left=rect.left-width-10;top=rect.top+rect.height/2-height/2}
+      else {left=Math.max(12,Math.min(window.innerWidth-width-12,rect.left+rect.width/2-width/2));top=rect.top-height-10;if(top<8)top=Math.min(window.innerHeight-height-8,rect.bottom+10)}
+      setSelectionBar({left:Math.max(8,Math.min(window.innerWidth-width-8,left)),top:Math.max(8,Math.min(window.innerHeight-height-8,top))})
+      savedRange.current = sel.getRangeAt(0).cloneRange()
+    }
+    document.addEventListener('selectionchange', onSelection); window.addEventListener('scroll', onSelection, true)
+    return () => { document.removeEventListener('selectionchange', onSelection); window.removeEventListener('scroll', onSelection, true) }
+  }, [])
+  useEffect(() => { if (toast) { const t = setTimeout(() => setToast(''), 2500); return () => clearTimeout(t) } }, [toast])
+
+  const updatePage = (id, patch) => { const next = { ...data, pages: pages.map(p => p.id === id ? { ...p, ...patch, updatedAt: Date.now() } : p) }; persist(next) }
+  const updateEditorHtml = (id,html,syncEdit=null) => {
+    const updatedHtml=html
+    const nextPages=pages.map(page=>{
+      let pageHtml=page.id===id?updatedHtml:page.html,changed=page.id===id
+      if(syncEdit){const doc=new DOMParser().parseFromString(pageHtml||'','text/html');for(const block of doc.querySelectorAll('[data-sync-id]'))if(block.getAttribute('data-sync-id')===syncEdit.id){const content=block.querySelector('.synced-content')||block;content.innerHTML=syncEdit.html;changed=true}if(page.id!==id&&changed)pageHtml=doc.body.innerHTML}
+      return changed?{...page,html:pageHtml,updatedAt:Date.now()}:page
+    })
+    persist({...data,pages:nextPages})
+  }
+  updateEditorHtmlRef.current=updateEditorHtml
+  const recordUndo = () => {const editor=editorRef.current;if(!editor||!current)return;let history=historyRef.current;if(history.pageId!==current.id)history=historyRef.current={pageId:current.id,undo:[],redo:[]};const html=editor.innerHTML,wasEmpty=history.undo.length===0,hadRedo=history.redo.length>0;if(history.undo.at(-1)?.html!==html)history.undo.push({html});if(history.undo.length>100)history.undo.shift();history.redo=[];if(wasEmpty||hadRedo)setHistoryVersion(version=>version+1)}
+  const performHistory = redo => {const history=historyRef.current,id=currentIdRef.current,editor=editorRef.current;if(history.pageId!==id||!editor)return false;const from=redo?history.redo:history.undo,to=redo?history.undo:history.redo,target=from.pop();if(!target)return false;to.push({html:editor.innerHTML});clearTimeout(contentSaveTimer.current);editor.innerHTML=target.html;updateEditorHtmlRef.current?.(id,target.html);setSelectionBar(null);const range=document.createRange();range.selectNodeContents(editor);range.collapse(false);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);editor.focus();setHistoryVersion(version=>version+1);return true}
+  const createPage = (parentId=null, template='') => {
+    const templates = { meeting: '<h2>Meeting details</h2><p><b>Date:</b> </p><p><b>Attendees:</b> </p><h2>Notes</h2><ul><li></li></ul><h2>Action items</h2><ul><li></li></ul>', journal: '<p><b>Today I am grateful for…</b></p><p></p><h2>What is on my mind?</h2><p></p><h2>One thing I want to do today</h2><p></p>', project: '<p><b>Project:</b> </p><p><b>Owner:</b> </p><h2>Overview</h2><p>What are we making, and why?</p><h2>Goals</h2><ul><li></li></ul><h2>Next steps</h2><ul><li></li></ul>' }
+    const p = { id: uid(), title: '', icon: '✳', parentId, html: templates[template] || '<p><br></p>', updatedAt: Date.now(), cover: '' }; const next = { ...data, pages: [...pages, p], currentId: p.id }; persist(next); setMobileOpen(false); setTimeout(() => titleRef.current?.focus(), 30)
+  }
+  const deletePage = (id) => { if(!confirm('Delete this page and all of its subpages?'))return; const remove = new Set([id]); let changed=true; while(changed){changed=false; pages.forEach(p=>{if(remove.has(p.parentId)&&!remove.has(p.id)){remove.add(p.id);changed=true}})} const remaining=pages.filter(p=>!remove.has(p.id));const next={...data,pages:remaining,currentId:remaining[0]?.id||null};persist(next);setModal('');setToast('Page deleted') }
+  const setCurrent = id => { persist({ ...data, currentId: id }); setMobileOpen(false); setSearchOpen(false) }
+  const getDescendants = id => { const found=new Set([id]);let changed=true;while(changed){changed=false;pages.forEach(page=>{if(found.has(page.parentId)&&!found.has(page.id)){found.add(page.id);changed=true}})}return found }
+  const allowDrop = (sourceId,targetId,mode) => {if(!sourceId)return false;if(!targetId)return true;if(sourceId===targetId)return false;const descendants=getDescendants(sourceId);if(descendants.has(targetId))return false;const parentId=mode==='inside'?targetId:pages.find(page=>page.id===targetId)?.parentId;return !parentId||!descendants.has(parentId)}
+  const movePage = (sourceId,targetId,mode) => {
+    const source=pages.find(page=>page.id===sourceId);if(!source||!allowDrop(sourceId,targetId,mode))return
+    const nextPages=pages.filter(page=>page.id!==sourceId),target=pages.find(page=>page.id===targetId)
+    const parentId=mode==='root'?null:mode==='inside'?targetId:target?.parentId??null
+    const moved={...source,parentId,updatedAt:Date.now()};let insertAt=nextPages.length
+    if(mode==='before'||mode==='after'){const targetIndex=nextPages.findIndex(page=>page.id===targetId);insertAt=Math.max(0,targetIndex+(mode==='after'?1:0))}
+    else if(mode==='inside'){const childIndexes=nextPages.map((page,index)=>page.parentId===targetId?index:-1).filter(index=>index>=0);insertAt=childIndexes.length?childIndexes.at(-1)+1:nextPages.findIndex(page=>page.id===targetId)+1}
+    else {const roots=nextPages.map((page,index)=>page.parentId===null?index:-1).filter(index=>index>=0);insertAt=roots.length?roots.at(-1)+1:0}
+    nextPages.splice(insertAt,0,moved);persist({...data,pages:nextPages});if(mode==='inside')setCollapsed(value=>value.filter(id=>id!==targetId));setToast(mode==='root'?'Moved to top level':mode==='inside'?`Moved under ${target?.title||'page'}`:'Page order updated')
+  }
+  const onRowDragOver = (event,page) => {event.preventDefault();event.stopPropagation();const rect=event.currentTarget.getBoundingClientRect(),ratio=(event.clientY-rect.top)/rect.height,mode=ratio<.25?'before':ratio>.75?'after':'inside',sourceId=event.dataTransfer.getData('text/plain')||dragId;if(!allowDrop(sourceId,page.id,mode)){setDropHint(null);return}event.dataTransfer.dropEffect='move';setDropHint({id:page.id,mode})}
+  const tree = (parentId=null, depth=0) => pages.filter(p=>p.parentId===parentId).map(p=>{const hasChildren=pages.some(child=>child.parentId===p.id), isCollapsed=collapsed.includes(p.id),hint=dropHint?.id===p.id?dropHint.mode:'';return <div key={p.id}><div className={`page-row ${p.id===currentId?'active':''} ${hint?`drop-${hint}`:''} ${dragId===p.id?'is-dragging':''}`} style={{paddingLeft:8+depth*14}} onDragOver={event=>onRowDragOver(event,p)} onDragLeave={event=>{if(!event.currentTarget.contains(event.relatedTarget))setDropHint(null)}} onDrop={event=>{event.preventDefault();event.stopPropagation();const mode=dropHint?.id===p.id?dropHint.mode:'inside';movePage(event.dataTransfer.getData('text/plain')||dragId,p.id,mode);setDragId(null);setDropHint(null)}}><button className="drag-grip" draggable onDragStart={event=>{event.dataTransfer.setData('text/plain',p.id);event.dataTransfer.effectAllowed='move';setDragId(p.id)}} onDragEnd={()=>{setDragId(null);setDropHint(null)}} title="Drag to move page" aria-label={`Drag ${p.title||'Untitled'} page`}><GripVertical size={13}/></button><button className={`row-expand ${hasChildren?'has-children':''}`} onClick={()=>hasChildren&&setCollapsed(v=>isCollapsed?v.filter(x=>x!==p.id):[...v,p.id])} aria-label={isCollapsed?'Expand subpages':'Collapse subpages'}>{hasChildren?<ChevronRight size={12} className={isCollapsed?'':'expanded'}/>:<span className="expand-spacer"/>}</button><button className="row-main" onClick={()=>setCurrent(p.id)}><span className="row-icon">{p.icon||'✳'}</span><span className="row-title">{p.title||'Untitled'}</span></button><button className="row-add" title="Add subpage" onClick={()=>createPage(p.id)}><Plus size={13}/></button></div>{!isCollapsed&&tree(p.id,depth+1)}</div>})
+  const restoreSelection = () => {
+    const editor=editorRef.current, selection=window.getSelection()
+    if(!editor||!selection)return
+    editor.focus()
+    if(savedRange.current&&editor.contains(savedRange.current.startContainer)){selection.removeAllRanges();selection.addRange(savedRange.current)}
+  }
+  const rememberSelection = () => {const selection=window.getSelection();if(selection?.rangeCount&&editorRef.current?.contains(selection.anchorNode))savedRange.current=selection.getRangeAt(0).cloneRange()}
+  const activeSyncEdit = () => {const selection=window.getSelection(),anchor=selection?.anchorNode?.nodeType===Node.ELEMENT_NODE?selection.anchorNode:selection?.anchorNode?.parentElement,block=anchor?.closest?.('[data-sync-id]');return block?{id:block.dataset.syncId,html:block.querySelector('.synced-content')?.innerHTML||block.innerHTML}:null}
+  const runCommand = (cmd, value=null) => { restoreSelection();recordUndo();document.execCommand(cmd, false, value); rememberSelection(); if(current) updateEditorHtml(current.id,editorRef.current.innerHTML,activeSyncEdit()) }
+  const findEditorBlock = node => {const editor=editorRef.current;let element=node?.nodeType===Node.ELEMENT_NODE?node:node?.parentElement;while(element&&element!==editor){if(['P','H1','H2','H3','H4','H5','H6','LI','BLOCKQUOTE','PRE'].includes(element.tagName)||(element.tagName==='DIV'&&!element.classList.contains('callout')&&!element.classList.contains('equation')))return element;element=element.parentElement}return null}
+  const block = kind => {
+    restoreSelection();const editor=editorRef.current,selection=window.getSelection();if(!editor||!selection?.rangeCount)return;recordUndo()
+    if(kind==='ul'||kind==='ol'){document.execCommand(kind==='ul'?'insertUnorderedList':'insertOrderedList');rememberSelection();if(current)updateEditorHtml(current.id,editor.innerHTML);return}
+    if(kind==='divider'||kind==='table'){document.execCommand('insertHTML',false,kind==='divider'?'<hr><p><br></p>':'<table><tbody><tr><th>Column 1</th><th>Column 2</th></tr><tr><td>Click to edit</td><td>Click to edit</td></tr><tr><td></td><td></td></tr></tbody></table><p><br></p>');if(current)updateEditorHtml(current.id,editor.innerHTML);return}
+    const range=selection.getRangeAt(0),startBlock=findEditorBlock(range.startContainer),endBlock=findEditorBlock(range.endContainer),sameBlock=startBlock&&startBlock===endBlock,originalText=startBlock?.textContent||range.toString()
+    const tags={text:'p',h1:'h1',h2:'h2',h3:'h3',h4:'h4',quote:'blockquote',todo:'p',callout:'div',toggle:'details',equation:'div',code:'pre',synced:'div'}
+    const wrapper=document.createElement(tags[kind]||'p');let content=wrapper
+    if(kind==='todo'){const checkbox=document.createElement('input');checkbox.type='checkbox';const span=document.createElement('span');wrapper.className='todo-block';wrapper.append(checkbox,span);content=span}
+    if(kind==='callout'){wrapper.className='callout';const icon=document.createElement('span');icon.textContent='✳';const span=document.createElement('span');wrapper.append(icon,span);content=span}
+    if(kind==='toggle'){const summary=document.createElement('summary');summary.textContent='Toggle';const body=document.createElement('div');body.className='toggle-content';wrapper.append(summary,body);content=body}
+    if(kind==='equation'){wrapper.className='equation-block';wrapper.setAttribute('data-placeholder','Write an equation…')}
+    if(kind==='synced'){wrapper.className='synced-block';wrapper.dataset.syncId=uid();const label=document.createElement('small');label.className='synced-label';label.textContent='Synced block';const body=document.createElement('div');body.className='synced-content';wrapper.append(label,body);content=body}
+    if(kind==='code'){const code=document.createElement('code');wrapper.append(code);content=code}
+    if(sameBlock){
+      if(kind==='code'){content.textContent=startBlock.textContent}else while(startBlock.firstChild)content.append(startBlock.firstChild)
+      if(kind==='equation')wrapper.textContent=originalText
+      if(kind==='todo'&&!content.hasChildNodes())content.textContent='To-do'
+      if(kind==='toggle'&&!content.hasChildNodes())content.append(document.createElement('br'))
+      if(kind==='callout'&&!content.hasChildNodes())content.textContent='Write a callout…'
+      startBlock.replaceWith(wrapper)
+    } else {
+      const fragment=range.extractContents(),plainText=fragment.textContent;if(kind==='code'||kind==='equation')wrapper.textContent=plainText;else content.append(fragment);range.insertNode(wrapper)
+    }
+    const nextRange=document.createRange();nextRange.selectNodeContents(wrapper);selection.removeAllRanges();selection.addRange(nextRange)
+    savedRange.current=selection.getRangeAt(0).cloneRange();setSelectionBar(null);setColorOpen(false);if(current)updateEditorHtml(current.id,editor.innerHTML)
+  }
+  const applyColor = (command,color) => {runCommand(command,color);setColorOpen(false)}
+  const makePageFromSelection = parentId => {
+    restoreSelection();const editor=editorRef.current,selection=window.getSelection();if(!editor||!selection?.rangeCount||!current)return
+    const range=selection.getRangeAt(0),source=findEditorBlock(range.startContainer),title=(source?.textContent||range.toString()).trim().slice(0,80)||'New page',body=source?.innerHTML||`<p>${esc(range.toString())}</p>`
+    recordUndo();if(source)source.remove();else range.deleteContents()
+    const page={id:uid(),title,icon:'📄',parentId,html:body,updatedAt:Date.now(),cover:''},nextPages=[...pages.map(item=>item.id===current.id?{...item,html:editor.innerHTML,updatedAt:Date.now()}:item),page]
+    persist({...data,pages:nextPages,currentId:page.id});setSelectionBar(null);setColorOpen(false);if(parentId)setCollapsed(value=>value.filter(id=>id!==parentId));setToast(parentId?'Created a subpage from the selected block':'Created a page from the selected block')
+  }
+  const addImage = async file => {
+    if(!file)return
+    try {
+    let upload=file
+    if(['image/jpeg','image/png','image/webp'].includes(file.type)&&window.createImageBitmap){const bitmap=await createImageBitmap(file), max=1800, ratio=Math.min(1,max/Math.max(bitmap.width,bitmap.height));if(ratio<1){const canvas=document.createElement('canvas');canvas.width=Math.round(bitmap.width*ratio);canvas.height=Math.round(bitmap.height*ratio);canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);upload=await new Promise(resolve=>canvas.toBlob(resolve,file.type,0.86))}bitmap.close()}
+    const src=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.readAsDataURL(upload)})
+    const editor=editorRef.current;if(!editor)return
+    const figure=document.createElement('figure'),img=document.createElement('img'),caption=document.createElement('figcaption'),after=document.createElement('p')
+    img.src=src;img.alt=file.name;img.onload=()=>{img.dataset.ready='true'};caption.textContent=file.name;figure.append(img,caption);after.append(document.createElement('br'))
+    let range=savedRange.current
+    if(!range||!editor.contains(range.startContainer)){range=document.createRange();range.selectNodeContents(editor);range.collapse(false)}
+    recordUndo();range.deleteContents();range.insertNode(figure);figure.after(after)
+    const selection=window.getSelection();range.setStart(after,0);range.collapse(true);selection.removeAllRanges();selection.addRange(range);savedRange.current=range.cloneRange()
+    if(current)updateEditorHtml(current.id,editor.innerHTML)
+    } catch { setToast('This image could not be opened. Try another image file.') }
+  }
+
+  const exportPage = (format) => {
+    if(!current)return
+    const allMarkdown = pages.map(p => { const depth = (()=>{let d=0,x=p;while(x.parentId){d++;x=pages.find(q=>q.id===x.parentId)||{};if(!x.id)break}return d})(); return `${'#'.repeat(Math.min(depth+1,6))} ${p.title||'Untitled'}\n\n${markdown(p.html)}` }).join('\n---\n\n')
+    if(format==='md')download('paper-workspace.md',allMarkdown,'text/markdown')
+    if(format==='html')download('paper-workspace.html',`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Paper workspace</title><style>body{max-width:760px;margin:60px auto;padding:0 22px;font:16px/1.7 system-ui;color:#252620}img{max-width:100%}blockquote{border-left:3px solid #89967d;padding-left:15px;color:#666}article{margin:48px 0}hr{border:0;border-top:1px solid #ddd}</style></head><body>${pages.map(p=>`<article><h1>${esc(p.title||'Untitled')}</h1>${p.html||''}</article>`).join('<hr>')}</body></html>`,'text/html')
+    if(format==='json')download('paper-notes.json',JSON.stringify(data,null,2),'application/json')
+    if(format==='csv'){const rows=[['Page','Parent','Updated','Content'],...pages.map(p=>[p.title||'Untitled',pages.find(q=>q.id===p.parentId)?.title||'',new Date(p.updatedAt).toISOString(),markdown(p.html).replaceAll('\n',' ')])];const csv=rows.map(row=>row.map(v=>`"${String(v).replaceAll('"','""')}"`).join(',')).join('\r\n');download('paper-pages.csv',csv,'text/csv;charset=utf-8')}
+    setModal('');setToast(`${format.toUpperCase()} export ready`)
+  }
+  const doImport = async fileList => {
+    let files=[...(fileList||[])];if(!files.length)return
+    try {
+      if(files.length===1&&/\.zip$/i.test(files[0].name))files=await unzipNotionExport(files[0])
+      if(files.length===1&&/\.json$/i.test(files[0].name)){const x=JSON.parse(await files[0].text());if(!x.pages?.length)throw Error('Invalid Paper backup');const n={...x,currentId:x.currentId||x.pages[0].id};if(!confirm('Replace the current workspace with this Paper backup?'))return;persist(n);setModal('');setToast('Paper workspace restored');return}
+      const docFiles=files.filter(file=>/\.(html?|md|markdown)$/i.test(file.name));if(!docFiles.length)throw Error('Choose HTML or Markdown pages. For image support, select the exported folder.')
+      let paths=files.map(file=>file.webkitRelativePath||file.name),rootName=paths[0].split('/')[0]
+      if(paths.some(path=>path.includes('/'))&&paths.every(path=>path.startsWith(`${rootName}/`)))paths=paths.map(path=>path.slice(rootName.length+1))
+      const byPath=new Map(files.map((file,i)=>[safePath(paths[i]),file]))
+      const docs=[]
+      for(const file of docFiles){const index=files.indexOf(file),path=safePath(paths[index]);let key=path.replace(/\.(html?|md|markdown)$/i,'');if(/^(index)$/i.test(key.split('/').at(-1)))key=key.split('/').slice(0,-1).join('/')||'index';let html,title
+        if(/\.m(?:d|arkdown)$/i.test(file.name)){let text=await file.text();const dir=path.split('/').slice(0,-1).join('/');const imageMatches=[...text.matchAll(/!\[([^\]]*)\]\(([^)]+)\)/g)];for(const match of imageMatches){try{const assetPath=safePath(decodeURIComponent(new URL(match[2],`https://paper.local/${dir?`${dir}/`:''}`).pathname.slice(1))),asset=byPath.get(assetPath);if(asset)text=text.replace(match[0],`![${match[1]}](${await fileAsDataUrl(asset)})`)}catch{}}const titleMatch=text.match(/^#\s+(.+)$/m);title=titleMatch?.[1]?.trim()||file.name.replace(/\.(md|markdown)$/i,'').replace(/[-_]/g,' ');if(titleMatch)text=text.replace(titleMatch[0],'');html=markdownToHtml(text)}
+        else {const source=await file.text(),doc=new DOMParser().parseFromString(source,'text/html'),heading=doc.body.querySelector('h1'),titleFromHtml=heading?.textContent?.trim()||doc.title?.trim();title=titleFromHtml||file.name.replace(/\.html?$/i,'').replace(/[-_]/g,' ');if(heading)heading.remove();const dir=path.split('/').slice(0,-1).join('/');for(const img of doc.body.querySelectorAll('img[src]')){const src=img.getAttribute('src')||'';if(/^(data:|https?:|blob:|\/\/)/i.test(src))continue;try{const assetPath=safePath(decodeURIComponent(new URL(src,`https://paper.local/${dir?`${dir}/`:''}`).pathname.slice(1))),asset=byPath.get(assetPath);if(asset)img.setAttribute('src',await fileAsDataUrl(asset))}catch{}}html=sanitizeImportedHtml(doc.body.innerHTML)}
+        docs.push({key,title,html,updatedAt:Date.now()})
+      }
+      const recordMap=new Map(docs.map(record=>[record.key,record]))
+      for(const {key} of docs){const parts=key.split('/');for(let i=1;i<parts.length;i++){const parentKey=parts.slice(0,i).join('/');if(!recordMap.has(parentKey))recordMap.set(parentKey,{key:parentKey,title:parts[i-1].replace(/[-_]/g,' '),html:'<p><br></p>',updatedAt:Date.now()})}}
+      const imported=[...recordMap.values()].sort((a,b)=>a.key.split('/').length-b.key.split('/').length).map(record=>{const id=uid(),parentKey=record.key.split('/').slice(0,-1).join('/');return {...record,id,parentId:parentKey?recordMap.get(parentKey)?.id||null:null,icon:'📄',cover:''}})
+      const idByKey=new Map(imported.map(page=>[page.key,page.id]));const normalized=imported.map(({key,...page})=>{const parentKey=key.split('/').slice(0,-1).join('/');return {...page,parentId:parentKey?idByKey.get(parentKey)||null:null}})
+      const rootPage=normalized.find(page=>!page.parentId)||normalized[0],next={...data,pages:[...pages,...normalized],currentId:rootPage.id};persist(next);setModal('');setToast(`Imported ${docs.length} page${docs.length===1?'':'s'} and their subpages`)
+    } catch(error) { setToast(error.message||'Could not import these files') }
+  }
+  const saveHtml = () => {
+    const editor=editorRef.current;if(!editor||!current)return
+    const syncEdit=activeSyncEdit(),selection=window.getSelection(),anchor=selection?.anchorNode?.nodeType===Node.ELEMENT_NODE?selection.anchorNode:selection?.anchorNode?.parentElement,activeSync=anchor?.closest?.('[data-sync-id]')
+    if(syncEdit)editor.querySelectorAll(`[data-sync-id="${CSS.escape(syncEdit.id)}"]`).forEach(block=>{if(block!==activeSync){const content=block.querySelector('.synced-content')||block;content.innerHTML=syncEdit.html}})
+    const pageId=current.id,html=editor.innerHTML;clearTimeout(contentSaveTimer.current);contentSaveTimer.current=setTimeout(()=>updateEditorHtml(pageId,html,syncEdit),350)
+  }
+  const results = useMemo(()=>pages.filter(p=>(p.title+' '+p.html.replace(/<[^>]+>/g,' ')).toLowerCase().includes(query.toLowerCase())),[pages,query])
+  const breadcrumb = current ? [...(function ancestors(p){return p.parentId?[...ancestors(pages.find(q=>q.id===p.parentId)),p]:[p]})(current)] : []
+  const openPublish = async () => {
+    if(!current)return
+    clearTimeout(contentSaveTimer.current);clearTimeout(saveTimer.current)
+    const next={...data,pages:pages.map(page=>page.id===current.id&&editorRef.current?{...page,html:editorRef.current.innerHTML,updatedAt:Date.now()}:page)}
+    setData(next);try{localStorage.setItem(KEY,JSON.stringify(next))}catch{}
+    try{await fetch('/api/workspace',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(next)})}catch{}
+    window.location.assign(`/publish/${encodeURIComponent(current.id)}`)
+  }
+
+  if(isPublishRoute)return <PublishedPage page={publishPage} pages={pages}/>
+
+  return <div className="app-shell">
+    <aside className={`sidebar ${mobileOpen?'open':''}`}>
+      <div className="workspace-head"><div className="brand-mark">p<span>.</span></div><div className="workspace-name"><strong>Paper</strong><small>Personal workspace</small></div><button className="bare-icon" title="Workspace options"><ChevronDown size={15}/></button></div>
+      <nav className="sidebar-tools"><button className="nav-item" onClick={()=>setSearchOpen(true)}><Search size={15}/>Search<kbd>⌘ K</kbd></button><button className="nav-item" onClick={()=>setCurrent(pages[0]?.id)}><House size={15}/>Home</button><button className="nav-item" onClick={()=>{const p=[...pages].sort((a,b)=>b.updatedAt-a.updatedAt)[0];if(p)setCurrent(p.id)}}><Clock3 size={15}/>Recently edited</button><button className="nav-item" onClick={()=>setModal('settings')}><Settings2 size={15}/>Settings</button></nav>
+      <div className="sidebar-section"><div className="section-heading"><span>PRIVATE</span><button className="tiny-icon" onClick={()=>createPage()} title="New page"><Plus size={15}/></button></div><div className="page-tree">{tree()}</div>{dragId&&<div className={`root-drop-zone ${dropHint?.mode==='root'?'active':''}`} onDragOver={event=>{event.preventDefault();event.dataTransfer.dropEffect='move';setDropHint({mode:'root'})}} onDrop={event=>{event.preventDefault();movePage(event.dataTransfer.getData('text/plain')||dragId,null,'root');setDragId(null);setDropHint(null)}}>Move to top level</div>}<button className="add-page-link" onClick={()=>createPage()}><Plus size={14}/>New page</button></div>
+      <div className="sidebar-bottom"><div className="storage-card"><FolderOpen size={18}/><span className="storage-copy"><strong>{repoAvailable?'Saved in this repository':'Browser save only'}</strong><small>{repoAvailable?'content/ · auto-save':'Run npm run dev for repo save'}</small></span>{repoAvailable?<Check size={14} className="storage-arrow"/>:<X size={14} className="storage-arrow"/>}</div><div className="profile"><div className="avatar">D</div><span><strong>Deepak</strong><small>Personal space</small></span><button className="tiny-icon" onClick={()=>setModal('settings')}><MoreHorizontal size={16}/></button></div></div>
+    </aside>
+    {mobileOpen&&<button className="mobile-scrim" aria-label="Close navigation" onClick={()=>setMobileOpen(false)}/>}
+    <main className="main-area"><header className="topbar"><button className="mobile-menu" onClick={()=>setMobileOpen(true)} aria-label="Open navigation"><Menu size={18}/></button><div className="breadcrumbs">{breadcrumb.map((p,i)=><React.Fragment key={p.id}>{i>0&&<ChevronRight size={12} className="crumb-sep"/>}<button onClick={()=>setCurrent(p.id)} className={i===breadcrumb.length-1?'current-crumb':''}>{p.title||'Untitled'}</button></React.Fragment>)}</div><div className="top-actions"><span className="save-status"><i className={saved?'saved-dot':'saving-dot'}/>{saved?'All changes saved':'Saving…'}</span>{current&&<button className="publish-button" onClick={openPublish}><Link2 size={13}/>Publish</button>}<button className="share-button" onClick={()=>setModal('export')}><ArrowUpFromLine size={13}/>Export</button><button className="bare-icon" onClick={()=>setModal('pageMenu')}><MoreHorizontal size={19}/></button></div></header>
+      <section className="editor-wrap">{!current?<div className="empty-state"><div className="empty-illustration"><div className="paper-sheet"><i/><i/><i/><b>✳</b></div><span className="spark-a">✦</span><span className="spark-b">·</span><span className="plant">♧</span></div><p className="eyebrow">A LITTLE SPACE FOR YOUR THOUGHTS</p><h1>Make room for<br/><em>what matters.</em></h1><p className="empty-desc">Your ideas, plans and everything in between.<br/>Start with a fresh page.</p><button className="primary-button" onClick={()=>createPage()}><Plus size={14}/>Create your first page</button><div className="quick-start"><span>OR TRY A TEMPLATE</span><button onClick={()=>createPage(null,'meeting')}>☷ Meeting notes</button><button onClick={()=>createPage(null,'journal')}>☼ Daily journal</button><button onClick={()=>createPage(null,'project')}>✳ Project brief</button></div></div>:<article className="page">
+        <div className={`page-cover ${current.cover||'default-cover'}`}><button className="cover-change" onClick={()=>updatePage(current.id,{cover:current.cover?'':'sage'})}>＋ {current.cover?'Change cover':'Add cover'}</button></div>
+        <div className="page-inner"><div className="page-icon-row"><button className="page-icon" title="Change icon" onClick={()=>{const i=prompt('Choose an emoji for this page',current.icon||'✳');if(i)updatePage(current.id,{icon:i.slice(0,4)})}}>{current.icon||'✳'}</button><button className="cover-mobile" onClick={()=>updatePage(current.id,{cover:current.cover?'':'sage'})}>＋ Cover</button></div>
+          <input ref={titleRef} className="title-input" placeholder="Untitled" value={current.title} onChange={e=>updatePage(current.id,{title:e.target.value})}/><div className="page-meta"><span>Edited {new Intl.DateTimeFormat(undefined,{dateStyle:'medium'}).format(current.updatedAt||Date.now())}</span><span>·</span><span>Private</span><button className="meta-button" onClick={()=>setModal('pageMenu')}><MoreHorizontal size={17}/></button></div>
+          <div className="format-toolbar" aria-label="Formatting toolbar"><button title="Undo (⌘/Ctrl+Z)" aria-label="Undo" disabled={!historyRef.current.undo.length} onMouseDown={e=>e.preventDefault()} onClick={()=>performHistory(false)}><Undo2 size={15}/></button><button title="Redo (⌘/Ctrl+Shift+Z)" aria-label="Redo" disabled={!historyRef.current.redo.length} onMouseDown={e=>e.preventDefault()} onClick={()=>performHistory(true)}><Redo2 size={15}/></button><span className="toolbar-divider"/><button title="Bold" onMouseDown={e=>{e.preventDefault();rememberSelection()}} onClick={()=>runCommand('bold')}><Bold size={15}/></button><button title="Italic" onMouseDown={e=>{e.preventDefault();rememberSelection()}} onClick={()=>runCommand('italic')}><Italic size={15}/></button><button title="Underline" onMouseDown={e=>{e.preventDefault();rememberSelection()}} onClick={()=>runCommand('underline')}><Underline size={15}/></button><button title="Strikethrough" onMouseDown={e=>{e.preventDefault();rememberSelection()}} onClick={()=>runCommand('strikeThrough')}><Strikethrough size={15}/></button><span className="toolbar-divider"/><button title="Heading 1" onMouseDown={e=>{e.preventDefault();rememberSelection()}} onClick={()=>block('h1')}><Heading1 size={17}/></button><button title="Heading 2" onMouseDown={e=>{e.preventDefault();rememberSelection()}} onClick={()=>block('h2')}><Heading2 size={17}/></button><button title="Heading 3" onMouseDown={e=>{e.preventDefault();rememberSelection()}} onClick={()=>block('h3')}><Heading3 size={17}/></button><span className="toolbar-divider"/><button title="Bulleted list" onMouseDown={e=>{e.preventDefault();rememberSelection()}} onClick={()=>block('ul')}><List size={16}/></button><button title="Numbered list" onMouseDown={e=>{e.preventDefault();rememberSelection()}} onClick={()=>block('ol')}><ListOrdered size={16}/></button><button title="Quote" onMouseDown={e=>{e.preventDefault();rememberSelection()}} onClick={()=>block('quote')}><Quote size={15}/></button><button title="To-do" onMouseDown={e=>{e.preventDefault();rememberSelection()}} onClick={()=>block('check')}><CheckSquare size={15}/></button><button title="Callout" onMouseDown={e=>{e.preventDefault();rememberSelection()}} onClick={()=>block('callout')}><Sparkles size={15}/></button><span className="toolbar-divider"/><button title="Link" onMouseDown={e=>{e.preventDefault();rememberSelection()}} onClick={()=>{const url=prompt('Paste a link');if(url)runCommand('createLink',url)}}><Link2 size={15}/></button><button title="Add image" onMouseDown={e=>{e.preventDefault();rememberSelection()}} onClick={()=>imageRef.current?.click()}><ImagePlus size={15}/></button><button title="Table" onMouseDown={e=>{e.preventDefault();rememberSelection()}} onClick={()=>block('table')}><FileSpreadsheet size={15}/></button><button title="Code block" onMouseDown={e=>{e.preventDefault();rememberSelection()}} onClick={()=>block('code')}><FileCode2 size={15}/></button><button title="Divider" onMouseDown={e=>{e.preventDefault();rememberSelection()}} onClick={()=>block('divider')}><Minus size={15}/></button></div>
+          <div ref={editorRef} className="editor" contentEditable suppressContentEditableWarning data-placeholder="Write something, or press ‘/’ for commands…" onBeforeInput={recordUndo} onInput={saveHtml} onKeyDown={e=>{if(e.key==='/'&&editorRef.current.innerText.trim()===''){e.preventDefault();setModal('commands')}}}/><div className="editor-hint"><span>Type <kbd>/</kbd> for commands</span><span>Changes save automatically · ⌘Z to undo</span></div>
+        </div></article>}</section>
+    </main>
+    <input ref={imageRef} type="file" accept="image/*" hidden onChange={e=>{addImage(e.target.files?.[0]);e.target.value=''}}/><input ref={importRef} type="file" accept=".json,.md,.markdown,.html,.htm,.zip,application/json,text/markdown,text/html,application/zip" multiple hidden onChange={e=>{doImport(e.target.files);e.target.value=''}}/><input ref={importFolderRef} type="file" webkitdirectory="" directory="" multiple hidden onChange={e=>{doImport(e.target.files);e.target.value=''}}/>
+    {toast&&<div className="toast">{toast}</div>}
+    {selectionBar&&<div className="selection-popover" style={{left:selectionBar.left,top:selectionBar.top}} onMouseDown={event=>event.preventDefault()}>
+      <div className="selection-inline-toolbar"><button title="Bold" onClick={()=>runCommand('bold')}><Bold size={14}/></button><button title="Italic" onClick={()=>runCommand('italic')}><Italic size={14}/></button><button title="Underline" onClick={()=>runCommand('underline')}><Underline size={14}/></button><button title="Strikethrough" onClick={()=>runCommand('strikeThrough')}><Strikethrough size={14}/></button><i/><button title="Add link" onClick={()=>{const url=prompt('Paste a link');if(url)runCommand('createLink',url)}}><Link2 size={14}/></button><button className="color-trigger" title="Text and highlight color" onClick={()=>setColorOpen(open=>!open)}><b>A</b><ChevronDown size={11}/></button></div>
+      {colorOpen&&<div className="selection-color-panel"><div><small>TEXT</small><div className="color-swatches">{[['Default','#34352f'],['Red','#d5524c'],['Orange','#c87939'],['Yellow','#b18a20'],['Green','#648351'],['Blue','#4b77b5'],['Purple','#8860a8']].map(([name,color])=><button key={name} title={`${name} text`} style={{'--swatch':color}} onClick={()=>applyColor('foreColor',color)}/>)}</div></div><div><small>BACKGROUND</small><div className="color-swatches">{[['None','transparent'],['Red','#f9dedb'],['Orange','#fae7d7'],['Yellow','#f8efcf'],['Green','#e2ecd9'],['Blue','#dce9f7'],['Purple','#eee4f6']].map(([name,color])=><button key={name} title={`${name} background`} style={{'--swatch':color}} className={color==='transparent'?'no-swatch':''} onClick={()=>applyColor('hiliteColor',color==='transparent'?'transparent':color)}/>)}</div></div></div>}
+      <div className="selection-menu-title">TURN INTO</div><div className="selection-options">
+        <button onClick={()=>block('text')}><span className="selection-option-icon">T</span><span>Text</span><small>Paragraph</small></button>
+        <button onClick={()=>block('h1')}><span className="selection-option-icon">H1</span><span>Heading 1</span></button><button onClick={()=>block('h2')}><span className="selection-option-icon">H2</span><span>Heading 2</span></button><button onClick={()=>block('h3')}><span className="selection-option-icon">H3</span><span>Heading 3</span></button><button onClick={()=>block('h4')}><span className="selection-option-icon">H4</span><span>Heading 4</span></button>
+        <button onClick={()=>makePageFromSelection(null)}><span className="selection-option-icon">▤</span><span>Page</span></button><button onClick={()=>makePageFromSelection(current?.id)}><span className="selection-option-icon">↳</span><span>Page in this page</span></button>
+        <button onClick={()=>block('ul')}><span className="selection-option-icon">☷</span><span>Bulleted list</span></button><button onClick={()=>block('ol')}><span className="selection-option-icon">1.</span><span>Numbered list</span></button><button onClick={()=>block('todo')}><span className="selection-option-icon">☑</span><span>To-do list</span></button><button onClick={()=>block('toggle')}><span className="selection-option-icon">▸</span><span>Toggle list</span></button><button onClick={()=>block('code')}><span className="selection-option-icon">{'</>'}</span><span>Code</span></button><button onClick={()=>block('quote')}><span className="selection-option-icon">❞</span><span>Quote</span></button><button onClick={()=>block('callout')}><span className="selection-option-icon">✳</span><span>Callout</span></button><button onClick={()=>block('equation')}><span className="selection-option-icon">∑</span><span>Block equation</span></button><button onClick={()=>block('synced')}><span className="selection-option-icon">⟳</span><span>Synced block</span></button>
+      </div>
+    </div>}
+    {(modal||searchOpen)&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget){setModal('');setSearchOpen(false)}}}>{searchOpen?<div className="search-modal"><div className="search-input-wrap"><Search size={17}/><input autoFocus placeholder="Search all your pages…" value={query} onChange={e=>setQuery(e.target.value)}/><button onClick={()=>setSearchOpen(false)}><X size={16}/></button></div><div className="search-results">{results.map(p=><button key={p.id} onClick={()=>setCurrent(p.id)}><span>{p.icon}</span><span><b>{p.title||'Untitled'}</b><small>{markdown(p.html).slice(0,90)}</small></span><ChevronRight size={14}/></button>)}{results.length===0&&<div className="no-results"><SearchX size={20}/>No pages found</div>}</div><div className="search-footer">↑↓ to navigate <span>ESC to close</span></div></div>:<div className="modal" role="dialog" aria-modal="true"><button className="modal-x" onClick={()=>setModal('')}><X size={17}/></button>
+      {modal==='export'&&<><h2>Export your notes</h2><p>Take your writing with you. Your complete workspace is included.</p><div className="export-list"><button className="export-option" onClick={()=>exportPage('md')}><span className="option-icon"><FileText size={16}/></span><span><b>Markdown</b><small>All pages in one portable .md file</small></span></button><button className="export-option" onClick={()=>exportPage('html')}><span className="option-icon"><FileCode2 size={16}/></span><span><b>HTML</b><small>Standalone web page with all notes</small></span></button><button className="export-option" onClick={()=>exportPage('csv')}><span className="option-icon"><FileSpreadsheet size={16}/></span><span><b>CSV</b><small>All pages as a spreadsheet</small></span></button><button className="export-option" onClick={()=>exportPage('json')}><span className="option-icon"><Download size={16}/></span><span><b>Paper backup</b><small>All pages, hierarchy and images</small></span></button></div></>}
+      {modal==='pageMenu'&&<><h2>{current?.title||'Page options'}</h2><p>Keep this page tidy and take it wherever you need.</p><div className="menu-list"><button onClick={()=>{const p={...current,id:uid(),title:`${current.title||'Untitled'} copy`,updatedAt:Date.now()};persist({...data,pages:[...pages,p],currentId:p.id});setModal('');setToast('Page duplicated')}}><Copy size={15}/>Duplicate page</button><button onClick={()=>{if(current)persist({...data,favorites:favorites.includes(current.id)?favorites.filter(x=>x!==current.id):[...favorites,current.id]});setModal('');setToast(favorites.includes(current?.id)?'Removed from favorites':'Added to favorites')}}><Sparkles size={15}/>{favorites.includes(current?.id)?'Remove favorite':'Add to favorites'}</button><button className="danger-item" onClick={()=>current&&deletePage(current.id)}><Trash2 size={15}/>Delete page</button></div></>}
+      {modal==='commands'&&<><h2>Insert a block</h2><p>Choose something to add to your page.</p><div className="menu-list">{[['Heading 1','h1'],['Heading 2','h2'],['Bulleted list','ul'],['Numbered list','ol'],['Quote','quote'],['To-do','check'],['Callout','callout'],['Table','table'],['Code block','code'],['Divider','divider']].map(([label,kind])=><button key={kind} onClick={()=>{block(kind);setModal('')}}><Plus size={14}/>{label}</button>)}</div></>}
+      {modal==='settings'&&<><h2>Workspace settings</h2><p>{repoAvailable?<>Notes auto-save into this repository's <b>content/</b> folder. The browser copy is a fallback.</>:'Repository save is offline. Start the app with npm run dev; the browser copy is still available.'}</p><div className="settings-row"><span><b>Repository storage</b><small>content/workspace.json, pages/, and images/</small></span><span className="save-status"><i className={repoAvailable?'saved-dot':'saving-dot'}/>{repoAvailable?'Auto-save':'Offline'}</span></div><div className="settings-row"><span><b>Import files or ZIP</b><small>Paper JSON, Markdown, HTML, or a Notion export ZIP</small></span><button className="setting-button" onClick={()=>importRef.current?.click()}>Choose files</button></div><div className="settings-row"><span><b>Import exported folder</b><small>Select an unzipped Notion export, including its image files</small></span><button className="setting-button" onClick={()=>importFolderRef.current?.click()}>Choose folder</button></div><div className="settings-row"><span><b>Export workspace</b><small>Download every page as a backup</small></span><button className="setting-button" onClick={()=>exportPage('json')}>Export</button></div></>}
+    </div>}</div>}
+  </div>
+}
+
+function PublishedPage({page,pages}) {
+  const [copied,setCopied]=useState(false),[sidebarOpen,setSidebarOpen]=useState(false),[collapsed,setCollapsed]=useState([])
+  const breadcrumbs=[]
+  if(page){let node=page,guard=new Set();while(node&&!guard.has(node.id)){guard.add(node.id);breadcrumbs.unshift(node);node=pages.find(item=>item.id===node.parentId)}}
+  const copyLink=async()=>{try{await navigator.clipboard.writeText(window.location.href);setCopied(true);setTimeout(()=>setCopied(false),1800)}catch{window.prompt('Copy this published link',window.location.href)}}
+  const tree=(parentId=null,depth=0)=>pages.filter(item=>item.parentId===parentId).map(item=>{const children=pages.some(child=>child.parentId===item.id),closed=collapsed.includes(item.id);return <div key={item.id}><div className={`published-nav-row ${page?.id===item.id?'active':''}`} style={{paddingLeft:8+depth*13}}><button className="published-nav-toggle" aria-label={closed?'Expand subpages':'Collapse subpages'} onClick={()=>children&&setCollapsed(value=>closed?value.filter(id=>id!==item.id):[...value,item.id])}>{children?<ChevronRight size={13} className={closed?'':'expanded'}/> : <span/>}</button><a href={`/publish/${encodeURIComponent(item.id)}`}><span>{item.icon||'✳'}</span><span>{item.title||'Untitled'}</span></a></div>{children&&!closed&&tree(item.id,depth+1)}</div>})
+  const children=page?pages.filter(item=>item.parentId===page.id):[]
+  return <div className="published-app">{sidebarOpen&&<button className="published-scrim" aria-label="Close pages sidebar" onClick={()=>setSidebarOpen(false)}/>}<aside className={`published-sidebar ${sidebarOpen?'open':''}`}><a className="published-sidebar-brand" href="/publish">p<span>.</span> Paper <small>Published pages</small></a><div className="published-tree-heading">PAGES</div><nav className="published-tree">{tree()}</nav></aside><main className="published-shell"><header className="published-topbar"><button className="published-menu" aria-label="Open pages sidebar" onClick={()=>setSidebarOpen(true)}><Menu size={17}/></button><a className="published-brand" href="/publish">p<span>.</span> Paper</a><span className="read-only-badge">READ ONLY</span><div className="published-actions">{page&&<button className="published-copy" onClick={copyLink}><Link2 size={14}/>{copied?'Copied':'Copy link'}</button>}</div></header>{page?<><div className="published-container"><div className={`published-cover ${page.cover?'has-cover':''}`}/><article className="published-page"><div className="published-breadcrumbs">{breadcrumbs.map((item,index)=><React.Fragment key={item.id}>{index>0&&<span>/</span>}<a href={`/publish/${encodeURIComponent(item.id)}`}>{item.title||'Untitled'}</a></React.Fragment>)}</div><div className="published-icon">{page.icon||'✳'}</div><h1>{page.title||'Untitled'}</h1><div className="published-meta">Published from Paper <span>·</span> Read-only view</div><div className="published-content" dangerouslySetInnerHTML={{__html:sanitizeImportedHtml(page.html||'',true)}}/>{children.length>0&&<section className="published-subpages"><h2>Subpages</h2>{children.map(child=><a key={child.id} href={`/publish/${encodeURIComponent(child.id)}`}><span>{child.icon||'✳'}</span>{child.title||'Untitled'}<ChevronRight size={15}/></a>)}</section>}</article></div><footer className="published-footer">Made with <a href="/publish">Paper</a></footer></>:<section className="published-missing"><h1>Page not found</h1><p>This page may have been removed from the workspace.</p><a href="/">Return to Paper</a></section>}</main></div>
+}
+
+createRoot(document.getElementById('root')).render(<React.StrictMode><App/></React.StrictMode>)
