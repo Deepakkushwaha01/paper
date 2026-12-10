@@ -33,28 +33,51 @@ function sanitizeHtml(source, relativePrefix) {
     .replace(/<(script|style|iframe|object|embed|form|svg|video|audio)\b[^>]*\/?>/gi, '')
     .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
   const allowed = new Set(['p','div','br','h1','h2','h3','h4','h5','h6','ul','ol','li','strong','b','em','i','u','s','del','span','font','mark','a','blockquote','pre','code','hr','img','figure','figcaption','table','thead','tbody','tr','th','td','input','details','summary'])
+  const openTags = []
+  let toggleDepth = 0
+  let preservedCodeDepth = 0
   html = html.replace(/<\/?([a-z][a-z0-9-]*)\b([^>]*)>/gi, (whole, rawTag, rawAttrs) => {
     const tag = rawTag.toLowerCase()
-    if (!allowed.has(tag)) return ''
-    if (whole.startsWith('</')) return `</${tag}>`
+    if (whole.startsWith('</')) {
+      for (let index = openTags.length - 1; index >= 0; index--) {
+        if (openTags[index].tag !== tag) continue
+        const removed = openTags.splice(index)
+        toggleDepth -= removed.filter(item => item.toggle).length
+        preservedCodeDepth -= removed.filter(item => item.preserveCode).length
+        break
+      }
+      return allowed.has(tag) ? `</${tag}>` : ''
+    }
+    const isToggle = tag === 'div' && /\bclass\s*=\s*(["'][^"']*\btoggle-content\b[^"']*["']|[^\s>]*\btoggle-content\b)/i.test(rawAttrs)
+    const preserveCode = (toggleDepth > 0 || isToggle) && ['pre', 'code'].includes(tag)
+    const normalizeText = (toggleDepth > 0 || isToggle) && preservedCodeDepth === 0 && !preserveCode
+    const voidTag = ['br','hr','img','input'].includes(tag)
+    if (!allowed.has(tag)) {
+      if (!voidTag) openTags.push({ tag, toggle: false, preserveCode: false })
+      return ''
+    }
     if (tag === 'input') return '<input type="checkbox" disabled>'
-    if (['br','hr','img'].includes(tag)) {
-      const attrs = readAttributes(rawAttrs, tag, relativePrefix)
+    if (voidTag) {
+      const attrs = readAttributes(rawAttrs, tag, relativePrefix, normalizeText)
       return `<${tag}${attrs}>`
     }
-    return `<${tag}${readAttributes(rawAttrs, tag, relativePrefix)}>`
+    const attrs = readAttributes(rawAttrs, tag, relativePrefix, normalizeText)
+    openTags.push({ tag, toggle: isToggle, preserveCode })
+    if (isToggle) toggleDepth++
+    if (preserveCode) preservedCodeDepth++
+    return `<${tag}${attrs}>`
   })
   return html
 }
 
-function readAttributes(source, tag, relativePrefix) {
+function readAttributes(source, tag, relativePrefix, normalizeText = false) {
   const attrs = []
   const matches = source.matchAll(/([a-zA-Z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)
   for (const match of matches) {
     const name = match[1].toLowerCase(), value = match[2] ?? match[3] ?? match[4] ?? ''
     if (name.startsWith('on')) continue
     if (name === 'style') {
-      const styles = sanitizeInlineStyle(value.replaceAll('&quot;', '"'))
+      const styles = sanitizeInlineStyle(value.replaceAll('&quot;', '"'), { normalizeText })
       if (styles) attrs.push(`style="${escapeHtml(styles)}"`)
       continue
     }
@@ -86,7 +109,7 @@ function readAttributes(source, tag, relativePrefix) {
       continue
     }
     if (['alt','title','width','height','colspan','rowspan'].includes(name) && /^[\w -]{0,200}$/.test(value)) attrs.push(`${name}="${escapeHtml(value)}"`)
-    if (name === 'color' && /^(#[\da-f]{3,8}|[a-z]{1,24})$/i.test(value)) attrs.push(`color="${escapeHtml(value)}"`)
+    if (name === 'color' && !normalizeText && /^(#[\da-f]{3,8}|[a-z]{1,24})$/i.test(value)) attrs.push(`color="${escapeHtml(value)}"`)
   }
   return attrs.length ? ` ${attrs.join(' ')}` : ''
 }
@@ -99,10 +122,15 @@ function renderTree(parentId, activeId, atRoot, seen = new Set(), depth = 0) {
     if (seen.has(page.id)) return ''
     const nextSeen = new Set(seen).add(page.id)
     const children = pages.some(item => item.parentId === page.id)
-    const row = `<span class="published-nav-toggle">${children ? '›' : ''}</span><a href="${linkFor(page.id, atRoot)}"><span>${escapeHtml(page.icon || '✳')}</span><span>${escapeHtml(page.title || 'Untitled')}</span></a>`
+    const expanded = activePath.has(page.id)
+    const toggle = children
+      ? `<button class="published-nav-toggle" type="button" data-page-group="${safeId(page.id)}" aria-label="${expanded ? 'Collapse' : 'Expand'} ${escapeHtml(page.title || 'Untitled')}" aria-expanded="${expanded}"><span class="nav-chevron">›</span></button>`
+      : '<span class="published-nav-spacer"></span>'
+    const row = `${toggle}<a href="${linkFor(page.id, atRoot)}"><span>${escapeHtml(page.icon || '✳')}</span><span>${escapeHtml(page.title || 'Untitled')}</span></a>`
     const item = `<div class="published-nav-row ${page.id === activeId ? 'active' : ''}" style="padding-left:${8 + depth * 13}px">${row}</div>`
     if (!children) return item
-    return `${item}${activePath.has(page.id) ? `<div>${renderTree(page.id, activeId, atRoot, nextSeen, depth + 1)}</div>` : ''}`
+    const childPages = renderTree(page.id, activeId, atRoot, nextSeen, depth + 1)
+    return `${item}<div class="published-nav-children" data-page-group="${safeId(page.id)}"${expanded ? '' : ' hidden'}>${childPages}</div>`
   }).join('')
 }
 function breadcrumbs(page) {
@@ -118,12 +146,14 @@ function breadcrumbs(page) {
 const builtAssets = path.join(root, 'dist', 'assets')
 const assetFiles = await readdir(builtAssets)
 const stylesheet = assetFiles.find(name => /^index-.*\.css$/.test(name))
+const brandLogo = 'deepak-kushwaha-mark.svg'
 if (!stylesheet) throw new Error('Vite did not produce the published stylesheet')
 
 await rm(output, { recursive: true, force: true })
 await mkdir(path.join(output, 'publish'), { recursive: true })
 await mkdir(path.join(output, 'images'), { recursive: true })
 await cp(builtAssets, path.join(output, 'assets'), { recursive: true })
+await cp(path.join(root, 'src/assets/deepak-kushwaha-mark.svg'), path.join(output, 'assets', brandLogo))
 for (const name of imageFiles) await cp(path.join(imageRoot, name), path.join(output, 'images', name))
 await writeFile(path.join(output, '.nojekyll'), '')
 
@@ -131,11 +161,12 @@ const currentPage = pages.find(page => page.id === workspace.currentId) || pages
 function renderPage(page, atRoot) {
   const prefix = atRoot ? '' : '../'
   const cssPath = `${prefix}assets/${encodeURIComponent(stylesheet)}`
+  const logoPath = `${prefix}assets/${encodeURIComponent(brandLogo)}`
   const crumbs = breadcrumbs(page).map((item, index) => `${index ? '<span> / </span>' : ''}<a href="${linkFor(item.id, atRoot)}">${escapeHtml(item.title || 'Untitled')}</a>`).join('')
   const children = pages.filter(item => item.parentId === page.id)
   const subpages = children.length ? `<section class="published-subpages"><h2>Subpages</h2>${children.map(item => `<a href="${linkFor(item.id, atRoot)}"><span>${escapeHtml(item.icon || '✳')}</span>${escapeHtml(item.title || 'Untitled')} <span style="margin-left:auto">›</span></a>`).join('')}</section>` : ''
   const nav = renderTree(null, page.id, atRoot)
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#faf9f6"><meta name="description" content="${escapeHtml(page.title || 'Published notes')}"><title>${escapeHtml(page.title || 'Untitled')} — Paper</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="${cssPath}"></head><body><div class="published-app"><aside class="published-sidebar"><a class="published-sidebar-brand" href="${atRoot ? './index.html' : '../index.html'}">p<span>.</span> Paper <small>Published pages</small></a><div class="published-tree-heading">PAGES</div><nav class="published-tree"><div>${nav}</div></nav></aside><main class="published-shell"><header class="published-topbar"><a class="published-brand" href="${atRoot ? './index.html' : '../index.html'}">p<span>.</span> Paper</a><span class="read-only-badge">READ ONLY</span></header><div class="published-container"><div class="published-cover"></div><article class="published-page"><div class="published-breadcrumbs">${crumbs}</div><div class="published-icon">${escapeHtml(page.icon || '✳')}</div><h1>${escapeHtml(page.title || 'Untitled')}</h1><div class="published-meta">Published from Paper <span>·</span> Read-only view</div><div class="published-content">${sanitizeHtml(page.html, prefix)}</div>${subpages}</article></div><footer class="published-footer">Made with <a href="${atRoot ? './index.html' : '../index.html'}">Paper</a></footer></main></div></body></html>`
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#faf9f6"><meta name="description" content="${escapeHtml(page.title || 'Published notes')}"><title>${escapeHtml(page.title || 'Untitled')} — Deepak Kushwaha</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="${cssPath}"></head><body><div class="published-app"><button class="published-scrim" aria-label="Close pages navigation"></button><aside class="published-sidebar"><a class="published-sidebar-brand" href="${atRoot ? './index.html' : '../index.html'}"><img src="${logoPath}" alt=""><span>Deepak Kushwaha</span><small>Published pages</small></a><div class="published-tree-heading">PAGES</div><nav class="published-tree"><div>${nav}</div></nav></aside><main class="published-shell"><header class="published-topbar"><button class="published-menu" type="button" aria-label="Open pages navigation" aria-expanded="false"><span></span><span></span><span></span></button><a class="published-brand" href="${atRoot ? './index.html' : '../index.html'}"><img src="${logoPath}" alt=""><span>Deepak Kushwaha</span></a><span class="read-only-badge">READ ONLY</span></header><div class="published-container"><div class="published-cover"></div><article class="published-page"><div class="published-breadcrumbs">${crumbs}</div><div class="published-icon">${escapeHtml(page.icon || '✳')}</div><h1>${escapeHtml(page.title || 'Untitled')}</h1><div class="published-meta">Published from Deepak Kushwaha <span>·</span> Read-only view</div><div class="published-content">${sanitizeHtml(page.html, prefix)}</div>${subpages}</article></div><footer class="published-footer">Made with <a href="${atRoot ? './index.html' : '../index.html'}">Deepak Kushwaha</a></footer></main></div><script>(()=>{const sidebar=document.querySelector('.published-sidebar'),menu=document.querySelector('.published-menu'),scrim=document.querySelector('.published-scrim');const setSidebarOpen=open=>{sidebar.classList.toggle('open',open);scrim.classList.toggle('open',open);menu.setAttribute('aria-expanded',String(open));document.body.classList.toggle('nav-open',open)};menu.addEventListener('click',()=>setSidebarOpen(!sidebar.classList.contains('open')));scrim.addEventListener('click',()=>setSidebarOpen(false));document.addEventListener('keydown',event=>{if(event.key==='Escape')setSidebarOpen(false)});document.querySelectorAll('.published-nav-toggle[data-page-group]').forEach(button=>button.addEventListener('click',()=>{const expanded=button.getAttribute('aria-expanded')!=='true',group=button.dataset.pageGroup;button.setAttribute('aria-expanded',String(expanded));button.setAttribute('aria-label',(expanded?'Collapse ':'Expand ')+(button.parentElement.querySelector('a span:last-child')?.textContent||'pages'));const childGroup=document.querySelector('.published-nav-children[data-page-group="'+CSS.escape(group)+'"]');if(childGroup)childGroup.hidden=!expanded}));})();</script></body></html>`
 }
 for (const page of pages) {
   await writeFile(path.join(output, 'publish', `${safeId(page.id)}.html`), renderPage(page, false))

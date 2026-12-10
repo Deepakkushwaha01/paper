@@ -16,12 +16,13 @@ const safeStyleProperties = new Set([
   'text-align', 'white-space', 'overflow-wrap', 'max-width', 'width', 'height',
 ])
 
-export function sanitizeInlineStyle(value = '') {
+export function sanitizeInlineStyle(value = '', { normalizeText = false } = {}) {
   return String(value).split(';').flatMap(declaration => {
     const colon = declaration.indexOf(':')
     if (colon < 0) return []
     const key = declaration.slice(0, colon).trim().toLowerCase()
     const style = declaration.slice(colon + 1).trim()
+    if (normalizeText && ['color', 'font-family', 'font-size', 'line-height'].includes(key)) return []
     if (!safeStyleProperties.has(key) || !style || /[{};]/.test(style)) return []
     if (/url\s*\(|expression\s*\(/i.test(style) || !/^[\w\s#(),.%"'\-+]+$/.test(style)) return []
     return [`${key}:${style}`]
