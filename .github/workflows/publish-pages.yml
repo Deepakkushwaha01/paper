@@ -5,6 +5,9 @@ on:
     branches: [dev]
     paths:
       - 'content/**'
+      - 'src/styles.css'
+      - 'package.json'
+      - 'package-lock.json'
       - 'scripts/build-published-site.mjs'
       - '.github/workflows/publish-pages.yml'
   workflow_dispatch:
@@ -28,6 +31,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Install dependencies
+        run: npm ci
       - name: Build read-only published pages
         run: npm run publish:site
       - name: Upload Pages artifact

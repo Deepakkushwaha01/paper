@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "publish:site": "node scripts/build-published-site.mjs",
+    "publish:site": "vite build --base=./ && node scripts/build-published-site.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

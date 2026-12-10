@@ -20,7 +20,7 @@ Use **Publish** in the editor to open a read-only page at `/publish/<page-id>`. 
 2. Push the repository changes and `content/` notes to the `dev` branch. The **Publish read-only notes** workflow builds and deploys the static site when `content/` changes.
 3. Open **Actions → Publish read-only notes** to see the deployment. The repository site URL is `https://deepakkushwaha01.github.io/paper/`.
 
-The published site is a snapshot: after editing notes locally, commit and push the changed `content/` files to `dev` to update the live site. Anyone with the site URL can read the pages included in the published workspace.
+The published site is a snapshot: after editing notes locally, commit and push the changed `content/` files to `dev` to update the live site. The publish workflow uses the same compiled stylesheet as the app's read-only view, and rebuilds when that stylesheet changes. Safe layout formatting in pasted or imported content is retained when publishing. Anyone with the site URL can read the pages included in the published workspace.
 
 Use **Settings → Import** to restore a JSON backup. Exports include Markdown, standalone HTML, CSV, and a complete JSON backup. Markdown and HTML exports include the complete workspace; CSV and JSON retain all pages and their parent-page links.
 
