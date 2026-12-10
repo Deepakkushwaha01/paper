@@ -63,6 +63,10 @@ function readAttributes(source, tag, relativePrefix) {
       if (safe.length) attrs.push(`class="${safe.join(' ')}"`)
       continue
     }
+    if (name === 'open' && tag === 'details') {
+      attrs.push('open')
+      continue
+    }
     if (name === 'href' && tag === 'a') {
       if (/^\s*javascript:/i.test(value)) continue
       if (/^(https?:|mailto:|#|\.\/|\.\.\/)/i.test(value)) attrs.push(`href="${escapeHtml(value)}"`)
