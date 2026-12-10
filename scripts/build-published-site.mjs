@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { preservedContentClasses, sanitizeInlineStyle } from '../src/content-style-policy.js'
 import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -51,22 +52,14 @@ function readAttributes(source, tag, relativePrefix) {
   const matches = source.matchAll(/([a-zA-Z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)
   for (const match of matches) {
     const name = match[1].toLowerCase(), value = match[2] ?? match[3] ?? match[4] ?? ''
-    if (name.startsWith('on') || name === 'style' && !['span','font','mark','div'].includes(tag)) continue
+    if (name.startsWith('on')) continue
     if (name === 'style') {
-      const styles = []
-      const safeProperties = new Set(['color','background-color','display','align-items','justify-content','flex','flex-direction','flex-wrap','flex-shrink','gap','padding','padding-top','padding-right','padding-bottom','padding-left','margin','margin-top','margin-right','margin-bottom','margin-left','border-radius','font-size','font-weight','font-style','font-family','line-height','text-align','white-space','overflow-wrap','max-width','width','height'])
-      for (const declaration of value.split(';')) {
-        const colon = declaration.indexOf(':')
-        if (colon < 0) continue
-        const key = declaration.slice(0, colon).trim().toLowerCase(), style = declaration.slice(colon + 1).trim()
-        if (!safeProperties.has(key) || !style || /[{};]/.test(style) || /url\s*\(|expression\s*\(/i.test(style) || !/^[\w\s#(),.%"'\-+]+$/.test(style)) continue
-        styles.push(`${key}:${style}`)
-      }
-      if (styles.length) attrs.push(`style="${escapeHtml(styles.join(';'))}"`)
+      const styles = sanitizeInlineStyle(value.replaceAll('&quot;', '"'))
+      if (styles) attrs.push(`style="${escapeHtml(styles)}"`)
       continue
     }
     if (name === 'class') {
-      const safe = value.split(/\s+/).filter(item => ['callout','todo-block','equation-block','synced-block','synced-label','synced-content','toggle-content','cl-list-item','cl-list-number-circle','cl-list-item-body','cl-list-item-main-row','cl-list-item-title-group','cl-list-item-title','cl-list-item-badge','cl-list-item-trailing','cl-list-item-value'].includes(item))
+      const safe = value.split(/\s+/).filter(item => preservedContentClasses.includes(item))
       if (safe.length) attrs.push(`class="${safe.join(' ')}"`)
       continue
     }

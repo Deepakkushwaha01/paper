@@ -5,6 +5,8 @@ on:
     branches: [dev]
     paths:
       - 'content/**'
+      - 'src/main.jsx'
+      - 'src/content-style-policy.js'
       - 'src/styles.css'
       - 'package.json'
       - 'package-lock.json'
