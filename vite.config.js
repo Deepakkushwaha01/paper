@@ -8,7 +8,7 @@ const projectRoot = process.cwd()
 const contentRoot = path.join(projectRoot, 'content')
 const safeName = value => (value || 'Untitled').replace(/[<>:"/\\|?*\x00-\x1F]/g, '').trim().replace(/\s+/g, '-') || 'Untitled'
 
-async function saveWorkspace(workspace) {
+async function saveWorkspace(workspace, workspaceId = '') {
   await mkdir(contentRoot, { recursive: true })
   const pagesRoot = path.join(contentRoot, 'pages')
   const imagesRoot = path.join(contentRoot, 'images')
@@ -41,14 +41,23 @@ async function saveWorkspace(workspace) {
     await writeFile(path.join(pagesRoot, file), JSON.stringify({ ...page, html }, null, 2))
   }
   await writeFile(path.join(contentRoot, 'workspace.json'), JSON.stringify(workspace, null, 2))
+  if (workspaceId) {
+    const workspacesRoot = path.join(contentRoot, 'workspaces')
+    await mkdir(workspacesRoot, { recursive: true })
+    const id = String(workspaceId).replace(/[^a-zA-Z0-9_-]/g, '') || 'workspace'
+    await writeFile(path.join(workspacesRoot, `${id}.json`), JSON.stringify(workspace, null, 2))
+  }
 }
 
 function workspaceApi() {
   const middleware = async (req, res, next) => {
     if (req.url?.split('?')[0] !== '/api/workspace') return next()
+    const workspaceId = new URL(req.url, 'http://localhost').searchParams.get('workspaceId') || ''
     if (req.method === 'GET') {
       try {
-        const contents = await readFile(path.join(contentRoot, 'workspace.json'), 'utf8')
+        const safeId = workspaceId.replace(/[^a-zA-Z0-9_-]/g, '')
+        const target = safeId ? path.join(contentRoot, 'workspaces', `${safeId}.json`) : path.join(contentRoot, 'workspace.json')
+        const contents = await readFile(target, 'utf8')
         res.statusCode = 200
         res.setHeader('Content-Type', 'application/json; charset=utf-8')
         res.end(contents)
@@ -64,7 +73,7 @@ function workspaceApi() {
       for await (const chunk of req) { size += chunk.length; if (size > 100 * 1024 * 1024) { res.statusCode = 413; res.end('Workspace is too large'); return } chunks.push(chunk) }
       const workspace = JSON.parse(Buffer.concat(chunks).toString('utf8'))
       if (!Array.isArray(workspace.pages)) throw new Error('Invalid workspace')
-      await saveWorkspace(workspace)
+      await saveWorkspace(workspace, workspace.workspaceId || workspaceId)
       res.statusCode = 200; res.setHeader('Content-Type', 'application/json'); res.end('{"saved":true}')
     } catch (error) { res.statusCode = 400; res.end(error.message || 'Could not save workspace') }
   }

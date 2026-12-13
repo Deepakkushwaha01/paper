@@ -7,9 +7,22 @@ import { fileURLToPath } from 'node:url'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const output = path.join(root, 'dist-public')
 const contentDir = path.join(root, 'content')
-const workspace = JSON.parse(await readFile(path.join(contentDir, 'workspace.json'), 'utf8'))
-const pages = Array.isArray(workspace.pages) ? workspace.pages : []
-if (!pages.length) throw new Error('No notes found in content/workspace.json')
+const currentWorkspace = JSON.parse(await readFile(path.join(contentDir, 'workspace.json'), 'utf8'))
+const workspaceRoot = path.join(contentDir, 'workspaces')
+const workspaceFiles = await readdir(workspaceRoot).catch(() => [])
+const storedWorkspaces = await Promise.all(workspaceFiles.filter(name => name.endsWith('.json')).map(async name => {
+  const data = JSON.parse(await readFile(path.join(workspaceRoot, name), 'utf8'))
+  return { id: data.workspaceId || name.replace(/\.json$/i, ''), name: data.workspaceName || name.replace(/\.json$/i, ''), data }
+}))
+const allWorkspaces = new Map()
+for (const item of [...storedWorkspaces, { id: currentWorkspace.workspaceId || 'personal', name: currentWorkspace.workspaceName || 'Personal workspace', data: currentWorkspace }])
+  allWorkspaces.set(item.id, { ...item, name: item.name === item.id ? item.id.replace(/[-_]/g, ' ') : item.name })
+const publishedWorkspaces = [...allWorkspaces.values()]
+if (!publishedWorkspaces.length) throw new Error('No workspaces found to publish')
+const workspacesWithPages = publishedWorkspaces.filter(item => Array.isArray(item.data.pages) && item.data.pages.length)
+const primaryWorkspace = workspacesWithPages.find(item => item.id === (currentWorkspace.workspaceId || 'personal')) || workspacesWithPages[0] || publishedWorkspaces.find(item => item.id === (currentWorkspace.workspaceId || 'personal')) || publishedWorkspaces[0]
+let workspace = primaryWorkspace.data
+let pages = workspace.pages
 
 const escapeHtml = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')
 const safeId = id => {
@@ -21,9 +34,25 @@ const hash = bytes => createHash('sha256').update(bytes).digest('hex')
 const imageRoot = path.join(contentDir, 'images')
 const imageFiles = await readdir(imageRoot).catch(() => [])
 const imageByHash = new Map()
+const embeddedImages = new Map()
 for (const name of imageFiles) {
   const bytes = await readFile(path.join(imageRoot, name))
   imageByHash.set(hash(bytes), name)
+}
+for (const item of publishedWorkspaces) {
+  for (const page of item.data.pages) {
+    const html = String(page.html || '')
+    for (const match of html.matchAll(/data:image\/(png|jpe?g|gif|webp|svg\+xml);base64,([\da-z+/=]+)/gi)) {
+      const bytes = Buffer.from(match[2], 'base64')
+      const digest = hash(bytes)
+      if (!imageByHash.has(digest)) {
+        const ext = match[1].toLowerCase().replace('jpeg', 'jpg').replace('svg+xml', 'svg')
+        const filename = `embedded-${digest.slice(0, 20)}.${ext}`
+        imageByHash.set(digest, filename)
+        embeddedImages.set(filename, bytes)
+      }
+    }
+  }
 }
 
 function sanitizeHtml(source, relativePrefix) {
@@ -150,27 +179,51 @@ const brandLogo = 'deepak-kushwaha-mark.svg'
 if (!stylesheet) throw new Error('Vite did not produce the published stylesheet')
 
 await rm(output, { recursive: true, force: true })
-await mkdir(path.join(output, 'publish'), { recursive: true })
 await mkdir(path.join(output, 'images'), { recursive: true })
 await cp(builtAssets, path.join(output, 'assets'), { recursive: true })
 await cp(path.join(root, 'src/assets/deepak-kushwaha-mark.svg'), path.join(output, 'assets', brandLogo))
 for (const name of imageFiles) await cp(path.join(imageRoot, name), path.join(output, 'images', name))
+for (const [name, bytes] of embeddedImages) await writeFile(path.join(output, 'images', name), bytes)
 await writeFile(path.join(output, '.nojekyll'), '')
 
-const currentPage = pages.find(page => page.id === workspace.currentId) || pages[0]
-function renderPage(page, atRoot) {
-  const prefix = atRoot ? '' : '../'
+function workspaceHref(target, context) {
+  if (target.id === context.workspaceInfo.id) return context.atRoot ? './index.html' : context.homeHref
+  if (target.id === context.primaryId) return `${context.atRoot ? '../../' : '../../../'}index.html`
+  if (context.isPrimary) return `${context.atRoot ? '' : '../'}workspaces/${safeId(target.id)}/index.html`
+  return `${context.atRoot ? '../' : '../../'}${safeId(target.id)}/index.html`
+}
+function renderPage(page, atRoot, context) {
+  const prefix = context.prefix
   const cssPath = `${prefix}assets/${encodeURIComponent(stylesheet)}`
   const logoPath = `${prefix}assets/${encodeURIComponent(brandLogo)}`
+  const homeHref = context.homeHref
   const crumbs = breadcrumbs(page).map((item, index) => `${index ? '<span> / </span>' : ''}<a href="${linkFor(item.id, atRoot)}">${escapeHtml(item.title || 'Untitled')}</a>`).join('')
   const children = pages.filter(item => item.parentId === page.id)
   const subpages = children.length ? `<section class="published-subpages"><h2>Subpages</h2>${children.map(item => `<a href="${linkFor(item.id, atRoot)}"><span>${escapeHtml(item.icon || '✳')}</span>${escapeHtml(item.title || 'Untitled')} <span style="margin-left:auto">›</span></a>`).join('')}</section>` : ''
   const nav = renderTree(null, page.id, atRoot)
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#faf9f6"><meta name="description" content="${escapeHtml(page.title || 'Published notes')}"><title>${escapeHtml(page.title || 'Untitled')} — Deepak Kushwaha</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="${cssPath}"></head><body><div class="published-app"><button class="published-scrim" aria-label="Close pages navigation"></button><aside class="published-sidebar"><a class="published-sidebar-brand" href="${atRoot ? './index.html' : '../index.html'}"><img src="${logoPath}" alt=""><span>Deepak Kushwaha</span><small>Published pages</small></a><div class="published-tree-heading">PAGES</div><nav class="published-tree"><div>${nav}</div></nav></aside><main class="published-shell"><header class="published-topbar"><button class="published-menu" type="button" aria-label="Open pages navigation" aria-expanded="false"><span></span><span></span><span></span></button><a class="published-brand" href="${atRoot ? './index.html' : '../index.html'}"><img src="${logoPath}" alt=""><span>Deepak Kushwaha</span></a><span class="read-only-badge">READ ONLY</span></header><div class="published-container"><div class="published-cover"></div><article class="published-page"><div class="published-breadcrumbs">${crumbs}</div><div class="published-icon">${escapeHtml(page.icon || '✳')}</div><h1>${escapeHtml(page.title || 'Untitled')}</h1><div class="published-meta">Published from Deepak Kushwaha <span>·</span> Read-only view</div><div class="published-content">${sanitizeHtml(page.html, prefix)}</div>${subpages}</article></div><footer class="published-footer">Made with <a href="${atRoot ? './index.html' : '../index.html'}">Deepak Kushwaha</a></footer></main></div><script>(()=>{const sidebar=document.querySelector('.published-sidebar'),menu=document.querySelector('.published-menu'),scrim=document.querySelector('.published-scrim');const setSidebarOpen=open=>{sidebar.classList.toggle('open',open);scrim.classList.toggle('open',open);menu.setAttribute('aria-expanded',String(open));document.body.classList.toggle('nav-open',open)};menu.addEventListener('click',()=>setSidebarOpen(!sidebar.classList.contains('open')));scrim.addEventListener('click',()=>setSidebarOpen(false));document.addEventListener('keydown',event=>{if(event.key==='Escape')setSidebarOpen(false)});document.querySelectorAll('.published-nav-toggle[data-page-group]').forEach(button=>button.addEventListener('click',()=>{const expanded=button.getAttribute('aria-expanded')!=='true',group=button.dataset.pageGroup;button.setAttribute('aria-expanded',String(expanded));button.setAttribute('aria-label',(expanded?'Collapse ':'Expand ')+(button.parentElement.querySelector('a span:last-child')?.textContent||'pages'));const childGroup=document.querySelector('.published-nav-children[data-page-group="'+CSS.escape(group)+'"]');if(childGroup)childGroup.hidden=!expanded}));})();</script></body></html>`
+  const workspaceSelect = publishedWorkspaces.length > 1 ? `<select class="published-workspace-select" aria-label="Switch published workspace" onchange="location.href=this.value">${publishedWorkspaces.map(item => `<option value="${workspaceHref(item, context)}"${item.id === context.workspaceInfo.id ? ' selected' : ''}>${escapeHtml(item.name)}</option>`).join('')}</select>` : ''
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#faf9f6"><meta name="description" content="${escapeHtml(page.title || 'Published notes')}"><title>${escapeHtml(page.title || 'Untitled')} — Deepak Kushwaha</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="${cssPath}"></head><body><div class="published-app"><button class="published-scrim" aria-label="Close pages navigation"></button><aside class="published-sidebar"><a class="published-sidebar-brand" href="${homeHref}"><img src="${logoPath}" alt=""><span>Deepak Kushwaha</span><small>Published pages</small></a><div class="published-tree-heading">PAGES</div><nav class="published-tree"><div>${nav}</div></nav></aside><main class="published-shell"><header class="published-topbar"><button class="published-menu" type="button" aria-label="Open pages navigation" aria-expanded="false"><span></span><span></span><span></span></button><a class="published-brand" href="${homeHref}"><img src="${logoPath}" alt=""><span>Deepak Kushwaha</span></a>${workspaceSelect}<span class="read-only-badge">READ ONLY</span></header><div class="published-container"><div class="published-cover"></div><article class="published-page"><div class="published-breadcrumbs">${crumbs}</div><div class="published-icon">${escapeHtml(page.icon || '✳')}</div><h1>${escapeHtml(page.title || 'Untitled')}</h1><div class="published-meta">${escapeHtml(context.workspaceInfo.name)} <span>·</span> Read-only view</div><div class="published-content">${sanitizeHtml(page.html, prefix)}</div>${subpages}</article></div><footer class="published-footer">Made with <a href="${homeHref}">Deepak Kushwaha</a></footer></main></div><script>(()=>{const sidebar=document.querySelector('.published-sidebar'),menu=document.querySelector('.published-menu'),scrim=document.querySelector('.published-scrim');const setSidebarOpen=open=>{sidebar.classList.toggle('open',open);scrim.classList.toggle('open',open);menu.setAttribute('aria-expanded',String(open));document.body.classList.toggle('nav-open',open)};menu.addEventListener('click',()=>setSidebarOpen(!sidebar.classList.contains('open')));scrim.addEventListener('click',()=>setSidebarOpen(false));document.addEventListener('keydown',event=>{if(event.key==='Escape')setSidebarOpen(false)});document.querySelectorAll('.published-nav-toggle[data-page-group]').forEach(button=>button.addEventListener('click',()=>{const expanded=button.getAttribute('aria-expanded')!=='true',group=button.dataset.pageGroup;button.setAttribute('aria-expanded',String(expanded));button.setAttribute('aria-label',(expanded?'Collapse ':'Expand ')+(button.parentElement.querySelector('a span:last-child')?.textContent||'pages'));const childGroup=document.querySelector('.published-nav-children[data-page-group="'+CSS.escape(group)+'"]');if(childGroup)childGroup.hidden=!expanded}));})();</script></body></html>`
 }
-for (const page of pages) {
-  await writeFile(path.join(output, 'publish', `${safeId(page.id)}.html`), renderPage(page, false))
+let pageCount = 0
+for (const workspaceInfo of publishedWorkspaces) {
+  workspace = workspaceInfo.data
+  pages = workspace.pages
+  const isPrimary = workspaceInfo.id === primaryWorkspace.id
+  const workspaceOutput = isPrimary ? output : path.join(output, 'workspaces', safeId(workspaceInfo.id))
+  await mkdir(path.join(workspaceOutput, 'publish'), { recursive: true })
+  const currentPage = pages.find(page => page.id === workspace.currentId) || pages[0]
+  const indexContext = { workspaceInfo, primaryId: primaryWorkspace.id, isPrimary, atRoot: true, prefix: isPrimary ? '' : '../../', homeHref: './index.html' }
+  const pageContext = { workspaceInfo, primaryId: primaryWorkspace.id, isPrimary, atRoot: false, prefix: isPrimary ? '../' : '../../../', homeHref: '../index.html' }
+  if (!currentPage) {
+    const placeholder = { id: `empty-${safeId(workspaceInfo.id)}`, title: 'No pages yet', icon: '✳', html: '<p>This workspace does not have any pages yet.</p>' }
+    await writeFile(path.join(workspaceOutput, 'index.html'), renderPage(placeholder, true, indexContext))
+    continue
+  }
+  for (const page of pages) {
+    await writeFile(path.join(workspaceOutput, 'publish', `${safeId(page.id)}.html`), renderPage(page, false, pageContext))
+    pageCount++
+  }
+  await writeFile(path.join(workspaceOutput, 'index.html'), renderPage(currentPage, true, indexContext))
 }
-await writeFile(path.join(output, 'index.html'), renderPage(currentPage, true))
 
-console.log(`Built a read-only site for ${pages.length} pages in dist-public/`)
+console.log(`Built a read-only site for ${publishedWorkspaces.length} workspaces and ${pageCount} pages in dist-public/`)

@@ -52,11 +52,14 @@ import brandMark from "./assets/deepak-kushwaha-mark.svg";
 import "./styles.css";
 
 const KEY = "paper-notes-v1";
+const WORKSPACES_KEY = "paper-notes-workspaces-v1";
 const AUTO_SAVE_KEY = "paper-auto-save-v1";
 const CODE_LANGUAGES = [
   "plaintext",
   "javascript",
   "typescript",
+  "c",
+  "cpp",
   "csharp",
   "python",
   "java",
@@ -65,6 +68,13 @@ const CODE_LANGUAGES = [
   "json",
   "sql",
   "bash",
+  "powershell",
+  "yaml",
+  "xml",
+  "graphql",
+  "kotlin",
+  "swift",
+  "dockerfile",
   "go",
   "rust",
   "php",
@@ -91,15 +101,58 @@ const initial = [
   },
 ];
 
+const deduplicatePageTree = (data) => {
+  if (!Array.isArray(data?.pages)) return data;
+  const pages = [], idMap = new Map();
+  const normalize = (value) => String(value || "").trim().replace(/\s+/g, " ").toLocaleLowerCase();
+  for (const page of data.pages) {
+    const parentId = page.parentId ? idMap.get(page.parentId) || page.parentId : null;
+    const duplicate = pages.find((item) => item.parentId === parentId && normalize(item.title) === normalize(page.title));
+    if (duplicate) idMap.set(page.id, duplicate.id);
+    else {
+      pages.push({ ...page, parentId });
+      idMap.set(page.id, page.id);
+    }
+  }
+  return {
+    ...data,
+    pages,
+    currentId: idMap.get(data.currentId) || data.currentId,
+    favorites: (data.favorites || []).map((id) => idMap.get(id) || id),
+  };
+};
 const readState = () => {
   try {
     const v = JSON.parse(localStorage.getItem(KEY));
     return Array.isArray(v?.pages)
-      ? v
+      ? deduplicatePageTree(v)
       : { pages: initial, currentId: "welcome", favorites: [] };
   } catch {
     return { pages: initial, currentId: "welcome", favorites: [] };
   }
+};
+const readWorkspaces = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(WORKSPACES_KEY));
+    if (Array.isArray(saved?.workspaces) && saved.workspaces.length) {
+      const activeId = saved.workspaces.some((item) => item.id === saved.activeId)
+        ? saved.activeId
+        : saved.workspaces.length === 1 ? saved.workspaces[0].id : null;
+      return {
+        ...saved,
+        activeId,
+        workspaces: saved.workspaces.map((item) => ({
+          ...item,
+          data: deduplicatePageTree(item.data),
+        })),
+      };
+    }
+  } catch {}
+  const legacy = readState();
+  return {
+    activeId: "personal",
+    workspaces: [{ id: "personal", name: "Deepak Kushwaha", description: "Personal workspace", data: legacy }],
+  };
 };
 const uid = () => crypto.randomUUID?.() || Math.random().toString(36).slice(2);
 const esc = (s = "") =>
@@ -178,7 +231,7 @@ function highlightCodeElement(code, language = "plaintext") {
   if (!code) return;
   const lang = String(language || "plaintext").toLowerCase(),
     pattern =
-      /(\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b\d+(?:\.\d+)?\b|\b(?:as|async|await|break|case|catch|class|const|continue|default|do|else|enum|export|extends|false|finally|for|foreach|from|function|if|implements|import|in|interface|let|module|new|null|of|package|private|protected|public|return|static|super|switch|this|throw|true|try|typeof|using|var|void|while|yield|namespace|record|struct|select|where|group|order|by|into|join|on|def|elif|except|with|lambda|pass|not|and|or|is|None|self|print|raise|global|nonlocal|int|bool|string|object|decimal|Task|get|set)\b|[{}()[\].,;])/g;
+      /(\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b\d+(?:\.\d+)?\b|\b(?:as|async|await|break|case|catch|class|const|continue|default|do|else|enum|export|extends|false|finally|for|foreach|from|function|if|implements|import|in|interface|let|module|new|null|of|package|private|protected|public|return|static|super|switch|this|throw|true|try|typeof|using|var|void|while|yield|namespace|record|struct|select|where|group|order|by|into|join|on|def|elif|except|with|lambda|pass|not|and|or|is|None|self|print|raise|global|nonlocal|int|bool|string|object|decimal|Task|get|set)\b|[A-Za-z_$][\w$]*|[{}()[\].,;<>:=+\-!?])/g;
   if (lang === "plaintext") {
     code.textContent = code.textContent;
     return;
@@ -198,9 +251,13 @@ function highlightCodeElement(code, language = "plaintext") {
           ? "tok-string"
           : /^\d/.test(token)
             ? "tok-number"
-            : /^[{}()[\].,;]/.test(token)
+            : /^[{}()[\].,;<>:=+\-!?]/.test(token)
               ? "tok-punctuation"
-              : "tok-keyword";
+                : /^(?:as|async|await|break|case|catch|class|const|continue|default|do|else|enum|export|extends|false|finally|for|foreach|from|function|if|implements|import|in|interface|let|module|new|null|of|package|private|protected|public|return|static|super|switch|this|throw|true|try|typeof|using|var|void|while|yield|namespace|record|struct|select|where|group|order|by|into|join|on|def|elif|except|with|lambda|pass|not|and|or|is|None|self|print|raise|global|nonlocal|int|bool|string|object|decimal|Task|get|set)$/i.test(token)
+                  ? "tok-keyword"
+                  : /^[A-Z_$][\w$]*$/.test(token)
+                    ? "tok-type"
+                    : "tok-identifier";
     span.textContent = token;
     fragment.append(span);
     cursor = pattern.lastIndex;
@@ -498,7 +555,7 @@ function sanitizeImportedHtml(source, readOnly = false, preserveTextFormatting =
             .filter(
               (name) =>
                 preservedContentClasses.includes(name) ||
-                (insideCode && /^tok-(?:comment|string|number|keyword|punctuation)$/.test(name)) ||
+                (insideCode && /^tok-(?:comment|string|number|keyword|punctuation|type|identifier)$/.test(name)) ||
                 ((tag === "PRE" || tag === "CODE") &&
                   /^(?:language|lang)-[a-z0-9#+.-]{1,32}$/i.test(name)),
             );
@@ -606,13 +663,18 @@ function download(name, data, type = "text/plain") {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 function App() {
-  const [data, setData] = useState(readState);
+  const [workspaces, setWorkspaces] = useState(readWorkspaces);
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState(() => readWorkspaces().activeId);
+  const activeWorkspace = workspaces.workspaces.find((item) => item.id === activeWorkspaceId);
+  const [data, setData] = useState(() => activeWorkspace?.data || readState());
   const { pages, currentId, favorites = [] } = data;
   const [query, setQuery] = useState(""),
     [searchOpen, setSearchOpen] = useState(false),
     [modal, setModal] = useState(""),
     [toast, setToast] = useState(""),
     [mobileOpen, setMobileOpen] = useState(false),
+    [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false),
+    [sidebarWidth, setSidebarWidth] = useState(() => Number(localStorage.getItem("paper-sidebar-width")) || 248),
     [saved, setSaved] = useState(true),
     [codeLanguage, setCodeLanguage] = useState("javascript"),
     [autoSave, setAutoSave] = useState(() => {
@@ -657,7 +719,7 @@ function App() {
     const response = await fetch("/api/workspace", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(next),
+      body: JSON.stringify({ ...next, workspaceId: activeWorkspaceId, workspaceName: activeWorkspace?.name || "Workspace" }),
     });
     if (!response.ok) throw new Error("Could not save to this repository");
   };
@@ -665,6 +727,17 @@ function App() {
     const saveVersion = ++saveVersionRef.current;
     userEditedRef.current = true;
     setData(next);
+    setWorkspaces((previous) => {
+      const updated = {
+        ...previous,
+        activeId: activeWorkspaceId,
+        workspaces: previous.workspaces.map((item) =>
+          item.id === activeWorkspaceId ? { ...item, data: next } : item,
+        ),
+      };
+      try { localStorage.setItem(WORKSPACES_KEY, JSON.stringify(updated)); } catch {}
+      return updated;
+    });
     setSaved(false);
     if (!autoSave) return;
     try {
@@ -714,9 +787,18 @@ function App() {
         : data;
     userEditedRef.current = true;
     setData(next);
+    const updatedWorkspaces = {
+      ...workspaces,
+      activeId: activeWorkspaceId,
+      workspaces: workspaces.workspaces.map((item) =>
+        item.id === activeWorkspaceId ? { ...item, data: next } : item,
+      ),
+    };
+    setWorkspaces(updatedWorkspaces);
     setSaved(false);
     try {
       localStorage.setItem(KEY, JSON.stringify(next));
+      localStorage.setItem(WORKSPACES_KEY, JSON.stringify(updatedWorkspaces));
     } catch {
       if (notify)
         setToast(
@@ -770,15 +852,19 @@ function App() {
     void saveChanges({ notify: false });
   };
   useEffect(() => {
+    if (!activeWorkspaceId && workspaces.workspaces.length > 1)
+      setModal("chooseWorkspace");
+  }, [activeWorkspaceId, workspaces.workspaces.length]);
+  useEffect(() => {
     if (bootRef.current) return;
     bootRef.current = true;
     const saveFallback = (workspace) =>
-      fetch("/api/workspace", {
+      fetch(`/api/workspace?workspaceId=${encodeURIComponent(activeWorkspaceId)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(workspace),
+        body: JSON.stringify({ ...workspace, workspaceId: activeWorkspaceId, workspaceName: activeWorkspace?.name || "Workspace" }),
       });
-    fetch("/api/workspace")
+    fetch(`/api/workspace?workspaceId=${encodeURIComponent(activeWorkspaceId)}`)
       .then(async (response) => {
         setRepoAvailable(true);
         if (response.ok) {
@@ -793,6 +879,15 @@ function App() {
                 : workspace.pages[0]?.id || null,
             };
             setData(next);
+            setWorkspaces((previous) => {
+              const updated = {
+                ...previous,
+                activeId: activeWorkspaceId,
+                workspaces: previous.workspaces.map((item) => item.id === activeWorkspaceId ? { ...item, data: next } : item),
+              };
+              try { localStorage.setItem(WORKSPACES_KEY, JSON.stringify(updated)); } catch {}
+              return updated;
+            });
             try {
               localStorage.setItem(KEY, JSON.stringify(next));
             } catch {}
@@ -813,7 +908,7 @@ function App() {
             }, 0);
           }
         } else if (response.status === 404 && !userEditedRef.current) {
-          const fallback = readState(),
+          const fallback = activeWorkspace?.data || readState(),
             saved = await saveFallback(fallback);
           setRepoAvailable(saved.ok);
         }
@@ -1038,6 +1133,74 @@ function App() {
     persist({ ...data, currentId: id });
     setMobileOpen(false);
     setSearchOpen(false);
+  };
+  const switchWorkspace = async (workspace) => {
+    if (workspace.id === activeWorkspaceId) {
+      setWorkspaceMenuOpen(false);
+      return;
+    }
+    if (!activeWorkspaceId) {
+      const updated = { ...workspaces, activeId: workspace.id };
+      setWorkspaces(updated);
+      setActiveWorkspaceId(workspace.id);
+      setData(workspace.data);
+      setSaved(true);
+      setModal("");
+      try {
+        localStorage.setItem(WORKSPACES_KEY, JSON.stringify(updated));
+        localStorage.setItem(KEY, JSON.stringify(workspace.data));
+      } catch {}
+      return;
+    }
+    await saveChanges({ notify: false });
+    const oldData = current && editorRef.current ? {
+      ...data,
+      pages: pages.map((page) => page.id === current.id ? { ...page, html: editorRef.current.innerHTML, updatedAt: Date.now() } : page),
+    } : data;
+    const updated = {
+      ...workspaces,
+      activeId: workspace.id,
+      workspaces: workspaces.workspaces.map((item) => item.id === activeWorkspaceId ? { ...item, data: oldData } : item),
+    };
+    setWorkspaces(updated);
+    setActiveWorkspaceId(workspace.id);
+    setData(workspace.data);
+    userEditedRef.current = true;
+    setSaved(true);
+    setWorkspaceMenuOpen(false);
+    setMobileOpen(false);
+    try {
+      localStorage.setItem(WORKSPACES_KEY, JSON.stringify(updated));
+      localStorage.setItem(KEY, JSON.stringify(workspace.data));
+    } catch {}
+    setTimeout(() => {
+      const nextPage = workspace.data.pages.find((page) => page.id === workspace.data.currentId);
+      if (nextPage && editorRef.current) editorRef.current.innerHTML = nextPage.html || "";
+    }, 0);
+  };
+  const createWorkspace = () => {
+    const name = window.prompt("Workspace name", "Blog");
+    if (!name?.trim()) return;
+    const workspace = {
+      id: uid(),
+      name: name.trim(),
+      description: "Workspace",
+      data: { pages: [], currentId: null, favorites: [] },
+    };
+    const updated = {
+      activeId: workspace.id,
+      workspaces: [...workspaces.workspaces, workspace],
+    };
+    setWorkspaces(updated);
+    setActiveWorkspaceId(workspace.id);
+    setData(workspace.data);
+    userEditedRef.current = true;
+    setSaved(true);
+    setWorkspaceMenuOpen(false);
+    try {
+      localStorage.setItem(WORKSPACES_KEY, JSON.stringify(updated));
+      localStorage.setItem(KEY, JSON.stringify(workspace.data));
+    } catch {}
   };
   const getDescendants = (id) => {
     const found = new Set([id]);
@@ -1745,15 +1908,15 @@ function App() {
           }
           html = sanitizeImportedHtml(doc.body.innerHTML);
         }
-        docs.push({ key, title, html, updatedAt: Date.now() });
+        docs.push({ key: key.replace(/\/+$/, ""), title, html, updatedAt: Date.now() });
       }
-      const recordMap = new Map(docs.map((record) => [record.key, record]));
+      const recordMap = new Map(docs.map((record) => [record.key.toLocaleLowerCase(), record]));
       for (const { key } of docs) {
         const parts = key.split("/");
         for (let i = 1; i < parts.length; i++) {
           const parentKey = parts.slice(0, i).join("/");
-          if (!recordMap.has(parentKey))
-            recordMap.set(parentKey, {
+          if (!recordMap.has(parentKey.toLocaleLowerCase()))
+            recordMap.set(parentKey.toLocaleLowerCase(), {
               key: parentKey,
               title: parts[i - 1].replace(/[-_]/g, " "),
               html: "<p><br></p>",
@@ -1769,26 +1932,47 @@ function App() {
           return {
             ...record,
             id,
-            parentId: parentKey ? recordMap.get(parentKey)?.id || null : null,
+            parentId: parentKey ? recordMap.get(parentKey.toLocaleLowerCase())?.id || null : null,
             icon: "📄",
             cover: "",
           };
         });
-      const idByKey = new Map(imported.map((page) => [page.key, page.id]));
+      const idByKey = new Map(imported.map((page) => [page.key.toLocaleLowerCase(), page.id]));
       const normalized = imported.map(({ key, ...page }) => {
         const parentKey = key.split("/").slice(0, -1).join("/");
         return {
           ...page,
-          parentId: parentKey ? idByKey.get(parentKey) || null : null,
+          parentId: parentKey ? idByKey.get(parentKey.toLocaleLowerCase()) || null : null,
         };
       });
-      const rootPage =
-          normalized.find((page) => !page.parentId) || normalized[0],
-        next = {
-          ...data,
-          pages: [...pages, ...normalized],
-          currentId: rootPage.id,
-        };
+      const titleKey = (value) => String(value || "").trim().replace(/\s+/g, " ").toLocaleLowerCase();
+      const merged = [];
+      const existingRemap = new Map();
+      for (const page of pages) {
+        const parentId = page.parentId ? existingRemap.get(page.parentId) || page.parentId : null;
+        const duplicate = merged.find((candidate) => candidate.parentId === parentId && titleKey(candidate.title) === titleKey(page.title));
+        if (duplicate) existingRemap.set(page.id, duplicate.id);
+        else {
+          merged.push({ ...page, parentId });
+          existingRemap.set(page.id, page.id);
+        }
+      }
+      const idRemap = new Map();
+      for (const page of normalized) {
+        const parentId = page.parentId ? idRemap.get(page.parentId) || existingRemap.get(page.parentId) || page.parentId : null;
+        const duplicate = merged.find((candidate) => candidate.parentId === parentId && titleKey(candidate.title) === titleKey(page.title));
+        if (duplicate) idRemap.set(page.id, duplicate.id);
+        else {
+          merged.push({ ...page, parentId });
+          idRemap.set(page.id, page.id);
+        }
+      }
+      const rootPage = normalized.find((page) => !page.parentId) || normalized[0];
+      const next = {
+        ...data,
+        pages: merged,
+        currentId: rootPage ? idRemap.get(rootPage.id) || rootPage.id : existingRemap.get(currentId) || currentId,
+      };
       persist(next);
       setModal("");
       setToast(
@@ -1914,22 +2098,28 @@ function App() {
     window.location.assign(`/publish/${encodeURIComponent(current.id)}`);
   };
 
-  if (isPublishRoute) return <PublishedPage page={publishPage} pages={pages} />;
+  if (isPublishRoute) return <PublishedPage page={publishPage} pages={pages} workspaces={workspaces.workspaces} workspaceId={activeWorkspaceId} routePageId={publishMatch?.[1] ? decodeURIComponent(publishMatch[1]) : null} />;
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" style={{ "--sidebar-width": `${sidebarWidth}px` }}>
       <aside className={`sidebar ${mobileOpen ? "open" : ""}`}>
         <div className="workspace-head">
           <div className="brand-mark">
             <img src={brandMark} alt="" />
           </div>
           <div className="workspace-name">
-            <strong>Deepak Kushwaha</strong>
-            <small>Personal workspace</small>
+            <strong>{activeWorkspace?.name || "Workspace"}</strong>
+            <small>{activeWorkspace?.description || "Workspace"}</small>
           </div>
-          <button className="bare-icon" title="Workspace options">
+          <button className="bare-icon" title="Switch workspace" aria-expanded={workspaceMenuOpen} onClick={() => setWorkspaceMenuOpen((open) => !open)}>
             <ChevronDown size={15} />
           </button>
+          {workspaceMenuOpen && <div className="workspace-menu">
+            <div className="workspace-menu-label">WORKSPACES</div>
+            {workspaces.workspaces.map((workspace) => <button key={workspace.id} className={workspace.id === activeWorkspaceId ? "selected" : ""} onClick={() => switchWorkspace(workspace)}><span className="workspace-menu-mark">{workspace.name.slice(0,1).toUpperCase()}</span><span>{workspace.name}</span>{workspace.id === activeWorkspaceId && <Check size={14} />}</button>)}
+            <div className="workspace-menu-rule" />
+            <button onClick={createWorkspace}><Plus size={15} /><span>Create workspace</span></button>
+          </div>}
         </div>
         <nav className="sidebar-tools">
           <button className="nav-item" onClick={() => setSearchOpen(true)}>
@@ -2030,6 +2220,7 @@ function App() {
             </button>
           </div>
         </div>
+        <div className="sidebar-resize" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event) => { if (event.buttons) setSidebarWidth(Math.min(420, Math.max(200, event.clientX))); }} onPointerUp={() => { try { localStorage.setItem("paper-sidebar-width", String(sidebarWidth)); } catch {} }} />
       </aside>
       {mobileOpen && (
         <button
@@ -2743,7 +2934,7 @@ function App() {
           className="modal-backdrop"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) {
-              setModal("");
+              if (modal !== "chooseWorkspace") setModal("");
               setSearchOpen(false);
             }
           }}
@@ -2786,9 +2977,23 @@ function App() {
             </div>
           ) : (
             <div className="modal" role="dialog" aria-modal="true">
-              <button className="modal-x" onClick={() => setModal("")}>
+              {modal !== "chooseWorkspace" && <button className="modal-x" onClick={() => setModal("")}>
                 <X size={17} />
-              </button>
+              </button>}
+              {modal === "chooseWorkspace" && (
+                <>
+                  <h2>Choose an active workspace</h2>
+                  <p>Select which workspace you want to open.</p>
+                  <div className="workspace-picker-list">
+                    {workspaces.workspaces.map((workspace) => (
+                      <button key={workspace.id} className="export-option" onClick={() => switchWorkspace(workspace)}>
+                        <span className="workspace-menu-mark">{workspace.name.slice(0, 1).toUpperCase()}</span>
+                        <b>{workspace.name}</b>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
               {modal === "export" && (
                 <>
                   <h2>Export your notes</h2>
@@ -3027,10 +3232,16 @@ function App() {
   );
 }
 
-function PublishedPage({ page, pages }) {
+function PublishedPage({ page: initialPage, pages: initialPages, workspaces = [], workspaceId, routePageId }) {
   const [copied, setCopied] = useState(false),
     [sidebarOpen, setSidebarOpen] = useState(false),
-    [collapsed, setCollapsed] = useState([]);
+    [collapsed, setCollapsed] = useState([]),
+    [selectedWorkspaceId, setSelectedWorkspaceId] = useState(() => new URLSearchParams(window.location.search).get("workspaceId") || workspaceId),
+    [selectedPageId, setSelectedPageId] = useState(routePageId || initialPage?.id),
+    [workspacePickerOpen, setWorkspacePickerOpen] = useState(false);
+  const selectedWorkspace = workspaces.find((item) => item.id === selectedWorkspaceId),
+    pages = selectedWorkspace?.data?.pages || initialPages,
+    page = pages.find((item) => item.id === selectedPageId) || (selectedWorkspaceId === workspaceId ? initialPage : null) || pages.find((item) => item.id === selectedWorkspace?.data?.currentId) || pages[0] || null;
   useEffect(() => {
     if (!sidebarOpen) return undefined;
     const closeOnEscape = (event) => {
@@ -3057,6 +3268,17 @@ function PublishedPage({ page, pages }) {
     } catch {
       window.prompt("Copy this published link", window.location.href);
     }
+  };
+  const navigatePage = (id) => {
+    setSelectedPageId(id);
+    window.history.replaceState(null, "", `/publish/${encodeURIComponent(id)}?workspaceId=${encodeURIComponent(selectedWorkspaceId || "")}`);
+  };
+  const chooseWorkspace = (workspace) => {
+    const nextPage = workspace.data?.pages?.find((item) => item.id === workspace.data.currentId) || workspace.data?.pages?.[0];
+    setSelectedWorkspaceId(workspace.id);
+    setSelectedPageId(nextPage?.id);
+    setWorkspacePickerOpen(false);
+    if (nextPage) window.history.replaceState(null, "", `/publish/${encodeURIComponent(nextPage.id)}?workspaceId=${encodeURIComponent(workspace.id)}`);
   };
   const tree = (parentId = null, depth = 0) =>
     pages
@@ -3091,7 +3313,7 @@ function PublishedPage({ page, pages }) {
                   <span />
                 )}
               </button>
-              <a href={`/publish/${encodeURIComponent(item.id)}`}>
+              <a href={`/publish/${encodeURIComponent(item.id)}`} onClick={(event) => { event.preventDefault(); navigatePage(item.id); }}>
                 <span>{item.icon || "✳"}</span>
                 <span>{item.title || "Untitled"}</span>
               </a>
@@ -3142,6 +3364,16 @@ function PublishedPage({ page, pages }) {
             <img src={brandMark} alt="" />
             <span>Deepak Kushwaha</span>
           </a>
+          {workspaces.length > 1 && <div className="published-workspace-switch">
+            <button className="published-workspace-button" aria-expanded={workspacePickerOpen} onClick={() => setWorkspacePickerOpen((open) => !open)}>
+              {selectedWorkspace?.name || "Workspace"}<ChevronDown size={14} />
+            </button>
+            {workspacePickerOpen && <div className="published-workspace-menu">
+              {workspaces.map((workspace) => <button key={workspace.id} className={workspace.id === selectedWorkspaceId ? "selected" : ""} onClick={() => chooseWorkspace(workspace)}>
+                <span>{workspace.name?.slice(0, 1).toUpperCase() || "W"}</span>{workspace.name || "Workspace"}{workspace.id === selectedWorkspaceId && <Check size={14} />}
+              </button>)}
+            </div>}
+          </div>}
           <span className="read-only-badge">READ ONLY</span>
           <div className="published-actions">
             {page && (
@@ -3163,7 +3395,7 @@ function PublishedPage({ page, pages }) {
                   {breadcrumbs.map((item, index) => (
                     <React.Fragment key={item.id}>
                       {index > 0 && <span>/</span>}
-                      <a href={`/publish/${encodeURIComponent(item.id)}`}>
+                      <a href={`/publish/${encodeURIComponent(item.id)}`} onClick={(event) => { event.preventDefault(); navigatePage(item.id); }}>
                         {item.title || "Untitled"}
                       </a>
                     </React.Fragment>
@@ -3187,6 +3419,7 @@ function PublishedPage({ page, pages }) {
                       <a
                         key={child.id}
                         href={`/publish/${encodeURIComponent(child.id)}`}
+                        onClick={(event) => { event.preventDefault(); navigatePage(child.id); }}
                       >
                         <span>{child.icon || "✳"}</span>
                         {child.title || "Untitled"}
@@ -3213,8 +3446,20 @@ function PublishedPage({ page, pages }) {
   );
 }
 
+class AppErrorBoundary extends React.Component {
+  state = { error: null };
+  static getDerivedStateFromError(error) { return { error }; }
+  componentDidCatch(error) { console.error("App render failed", error); }
+  render() {
+    if (this.state.error) return <main style={{ padding: 32, font: "14px/1.6 ui-monospace, monospace", color: "#922" }}><h1 style={{ font: "600 22px sans-serif", color: "#333" }}>App failed to load</h1><pre style={{ whiteSpace: "pre-wrap" }}>{String(this.state.error?.stack || this.state.error)}</pre></main>;
+    return this.props.children;
+  }
+}
+
 createRoot(document.getElementById("root")).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
+  <AppErrorBoundary>
+    <React.StrictMode>
+      <App />
+    </React.StrictMode>
+  </AppErrorBoundary>,
 );
