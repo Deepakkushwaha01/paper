@@ -91,3 +91,20 @@
   .published-content .cl-list-item-trailing{width:100%;max-width:100%;margin-left:0!important}
 }
 @media (min-width:651px) and (max-width:850px){.sidebar{width:min(280px,85vw);transform:translateX(-100%);transition:transform .22s;box-shadow:none}.sidebar.open{transform:translateX(0);box-shadow:8px 0 30px #29251e20}.mobile-scrim{position:fixed;inset:0;background:#29282045;z-index:4;border:0;display:block}.main-area{margin-left:0}.mobile-menu{display:grid;place-items:center;border:0;background:transparent;margin-right:8px;color:#666;flex:none;width:29px}}
+
+/* Tablet and phone navigation for published pages. */
+.published-sidebar-close{display:none}
+@media(max-width:1100px){
+  .published-menu{display:grid!important;place-items:center;width:36px;height:36px;flex:none;border:1px solid #e7e6df;border-radius:6px;background:#fff;color:#62635c}
+  .published-menu svg{display:block;width:19px;height:19px;flex:none}
+  .published-scrim.open{display:block;position:fixed;inset:0;z-index:4;border:0;background:#29282045}
+  .published-sidebar{position:fixed;inset:0 auto 0 0;height:100dvh;max-height:100dvh;overflow:hidden;padding-top:max(18px,env(safe-area-inset-top));padding-bottom:max(14px,env(safe-area-inset-bottom))}
+  .published-sidebar-close{position:absolute;top:max(17px,env(safe-area-inset-top));right:12px;display:grid;place-items:center;width:34px;height:34px;border:1px solid #e7e6df;border-radius:6px;background:#fff;color:#62635c}
+  .published-sidebar-brand{padding-right:48px}
+  .published-tree{min-height:0;overflow:auto;overscroll-behavior:contain}
+}
+
+/* Keep table columns readable and let the table scroll inside the content area. */
+.editor table,.published-content table{display:block;width:100%;max-width:100%;overflow-x:auto;overflow-y:hidden;border-collapse:collapse;overscroll-behavior-x:contain;}
+.editor th,.editor td,.published-content th,.published-content td{min-width:110px;max-width:none;overflow-wrap:normal;word-break:normal;}
+@media(max-width:650px){.editor table,.published-content table{scrollbar-width:thin}.editor th,.editor td,.published-content th,.published-content td{min-width:120px}}

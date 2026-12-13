@@ -2683,6 +2683,14 @@ function PublishedPage({ page, pages }) {
   const [copied, setCopied] = useState(false),
     [sidebarOpen, setSidebarOpen] = useState(false),
     [collapsed, setCollapsed] = useState([]);
+  useEffect(() => {
+    if (!sidebarOpen) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setSidebarOpen(false);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [sidebarOpen]);
   const breadcrumbs = [];
   if (page) {
     let node = page,
@@ -2762,6 +2770,13 @@ function PublishedPage({ page, pages }) {
           <span>Deepak Kushwaha</span>
           <small>Published pages</small>
         </a>
+        <button
+          className="published-sidebar-close"
+          aria-label="Close pages sidebar"
+          onClick={() => setSidebarOpen(false)}
+        >
+          <X size={18} />
+        </button>
         <div className="published-tree-heading">PAGES</div>
         <nav className="published-tree">{tree()}</nav>
       </aside>
@@ -2769,8 +2784,9 @@ function PublishedPage({ page, pages }) {
         <header className="published-topbar">
           <button
             className="published-menu"
-            aria-label="Open pages sidebar"
-            onClick={() => setSidebarOpen(true)}
+            aria-label={sidebarOpen ? "Close pages sidebar" : "Open pages sidebar"}
+            aria-expanded={sidebarOpen}
+            onClick={() => setSidebarOpen((open) => !open)}
           >
             <Menu size={17} />
           </button>
