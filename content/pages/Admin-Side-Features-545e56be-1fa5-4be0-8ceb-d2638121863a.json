@@ -1,0 +1,9 @@
+{
+  "title": "Admin Side Features",
+  "html": "<p></p><div><h2>Admin Side Features</h2><h3>Product Management</h3><ul><li>Add Product</li></ul><ul><li>Edit Product</li></ul><ul><li>Categories</li></ul><ul><li>Brands</li></ul><ul><li>Inventory</li></ul><h3>Order Management</h3><ul><li>View Orders</li></ul><ul><li>Update Status</li></ul><ul><li>Return Approval</li></ul><ul><li>Refund Management</li></ul><h3>Customer Management</h3><ul><li>Customer List</li></ul><ul><li>Block User</li></ul><ul><li>Order History</li></ul><h3>Offer Management</h3><ul><li>Coupons</li></ul><ul><li>Discounts</li></ul><ul><li>Banners</li></ul><h3>Reports</h3><ul><li>Sales Report</li></ul><ul><li>Revenue Report</li></ul><ul><li>Top Products</li></ul><ul><li>Customer Analytics</li></ul><h3>Settings</h3><ul><li>Payment Settings</li></ul><ul><li>Tax Settings</li></ul><ul><li>Shipping Settings</li></ul><ul><li>Notification Settings</li></ul></div><span style=\"font-size:14px;padding-top:2em\"></span>",
+  "updatedAt": 1797148120476,
+  "id": "545e56be-1fa5-4be0-8ceb-d2638121863a",
+  "parentId": "633acb1d-0b69-4133-bfc9-b4ead3c7ef25",
+  "icon": "📄",
+  "cover": ""
+}

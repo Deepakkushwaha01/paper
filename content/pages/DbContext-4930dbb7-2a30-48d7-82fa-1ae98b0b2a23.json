@@ -1,0 +1,9 @@
+{
+  "title": "DbContext",
+  "html": "<p></p><div><h3>Topics</h3><ul><li>DbContext role</li></ul><ul><li>DbContext lifetime</li></ul><ul><li>Scoped vs Transient DbContext</li></ul><ul><li>Thread safety</li></ul><ul><li>DbContext pooling</li></ul><h3>Questions</h3><p>❓ Why DbContext is NOT thread-safe?</p><p>❓ Kya ek DbContext ko multiple threads me use kar sakte hain?</p><p>❓ DbContext pooling kya hota hai?</p><h3>Real-world problem</h3><blockquote>Production me memory leak aa raha hai because DbContext lifetime galat hai</blockquote><figure><a href=\"DbContext/Notes%202faa49ded90e80f39775c5ab9f5e0cf2.html\">Notes</a></figure></div><span style=\"font-size:14px;padding-top:2em\"></span>",
+  "updatedAt": 1797148120420,
+  "id": "4930dbb7-2a30-48d7-82fa-1ae98b0b2a23",
+  "parentId": "4244cefc-a144-4156-8f2a-869c5d7f8d5c",
+  "icon": "📄",
+  "cover": ""
+}

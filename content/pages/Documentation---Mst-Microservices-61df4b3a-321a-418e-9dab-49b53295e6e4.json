@@ -1,0 +1,9 @@
+{
+  "title": "Documentation - Mst Microservices",
+  "html": "<p></p><div><p>Here we are going to create mst named e-commerce demo project with using <strong>Microservice in .NET 9: Implement 🚀 Gateway, Rate Limiting, Result Pattern, CQRS pattern, domain pattern with sql server &amp; entity framework.</strong></p><p>\n</p><p>List of microservices</p><ul><li>Product </li></ul><ul><li>Order</li></ul><ul><li>Auth</li></ul><ul><li>Notification</li></ul><p>\n</p><p>Shared Libraries used in each microservices</p><ul><li>Result pattern</li></ul><ul><li>CQRS pattern</li></ul><ul><li>MediatR</li></ul><ul><li>Middlewares</li></ul><p>\n</p><p>Let go to setup initial things </p><p>Create folder mst-ecomm</p><p>\n</p><p>create blank solution </p><pre><code class=\"language-jsx\" style=\"white-space:pre-wrap\">dotnet new sln -n mst</code></pre><p>\n</p><p>now we will first r</p></div><span style=\"font-size:14px;padding-top:2em\"></span>",
+  "updatedAt": 1797148120305,
+  "id": "61df4b3a-321a-418e-9dab-49b53295e6e4",
+  "parentId": "05983bbe-e6de-4e99-b7c6-bbcd2d606562",
+  "icon": "📄",
+  "cover": ""
+}
