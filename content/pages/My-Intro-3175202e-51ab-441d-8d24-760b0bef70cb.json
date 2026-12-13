@@ -1,9 +1,0 @@
-{
-  "title": "My Intro",
-  "html": "<p></p><div><p>Hi, I’m Deepak Kushwaha. I have around 3.5 years of experience in .NET development, mainly working with <a href=\"http://asp.net/\">ASP.NET</a> Core Web API, SQL Server, Entity Framework Core, and React.</p><p>In my current role, I’ve been involved in developing and maintaining RESTful APIs, Azure Functions, working with microservices modules, and  SQL Server and Entity Framework.</p><p>On the frontend side, I have experience working with React for  reusable components, and API integration.</p><p>Recently, I worked on the Planday Integration project in Zenegy, where I worked with Azure Functions, RabbitMQ, Entity Framework Core, and third-party API integrations.</p><p>Currently, I’m looking for a growth-oriented opportunity where I can work on scalable systems, en  hance my architectural understanding, and contribute to impactful projects.</p><p>\n</p><hr><hr><p>Hi, I’m Deepak Kushwaha. I have 3.5+ years of experience in .NET and React development. Currently I’m working on microservices-based applications using <a href=\"http://asp.net/\">ASP.NET</a> Core, SQL Server, RabbitMQ, Redis, Docker and Azure services. I’ve worked with international clients and handled API integrations, backend optimization and scalable service development. Recently I’ve also been leveraging AI tools to improve development speed, debugging and code quality.</p></div><span style=\"font-size:14px;padding-top:2em\"></span>",
-  "updatedAt": 1797148120253,
-  "id": "3175202e-51ab-441d-8d24-760b0bef70cb",
-  "parentId": "a99e6b08-5de6-4a78-aa0b-43fb45b79007",
-  "icon": "📄",
-  "cover": ""
-}

@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 const projectRoot = process.cwd()
@@ -67,6 +67,15 @@ function workspaceApi() {
       }
       return
     }
+    if (req.method === 'DELETE') {
+      try {
+        const safeId = workspaceId.replace(/[^a-zA-Z0-9_-]/g, '')
+        if (!safeId) throw new Error('A workspace ID is required')
+        await unlink(path.join(contentRoot, 'workspaces', `${safeId}.json`)).catch((error) => { if (error.code !== 'ENOENT') throw error })
+        res.statusCode = 200; res.setHeader('Content-Type', 'application/json'); res.end('{"deleted":true}')
+      } catch (error) { res.statusCode = 400; res.end(error.message || 'Could not delete workspace') }
+      return
+    }
     if (req.method !== 'POST') { res.statusCode = 405; res.end('Method not allowed'); return }
     try {
       const chunks = []; let size = 0
@@ -84,4 +93,7 @@ function workspaceApi() {
   }
 }
 
-export default defineConfig({ plugins: [react(), tailwindcss(), workspaceApi()] })
+export default defineConfig({
+  plugins: [react(), tailwindcss(), workspaceApi()],
+  server: { watch: { ignored: ['**/content/**', '**/dist/**', '**/dist-public/**'] } },
+})

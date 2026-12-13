@@ -1,9 +1,0 @@
-{
-  "title": "🔰 6. Indexing (Depth: Very Very High)",
-  "html": "<p></p><div><p>Top asked topic in SQL interviews.</p><ul><li>What is Index?</li></ul><ul><li>Clustered vs Non-Clustered</li></ul><ul><li>How many clustered indexes allowed?</li></ul><ul><li>Seek vs Scan</li></ul><ul><li>Covering index</li></ul><ul><li>Composite index</li></ul><ul><li>When NOT to use index</li></ul><ul><li>How index slows down inserts?</li></ul><ul><li>Index fragmentation</li></ul><p><strong>Interview focus:</strong></p><p>✔ How to check execution plan</p><p>✔ Why query is doing table scan?</p><p>✔ Write query and optimize using index</p></div><span style=\"font-size:14px;padding-top:2em\"></span>",
-  "updatedAt": 1797148120388,
-  "id": "22039dc8-c2f3-431f-8ccd-714e6fc5fd4a",
-  "parentId": "644305f8-16b5-4d61-badc-4eea4177c56d",
-  "icon": "📄",
-  "cover": ""
-}
