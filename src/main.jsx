@@ -53,6 +53,23 @@ import "./styles.css";
 
 const KEY = "paper-notes-v1";
 const AUTO_SAVE_KEY = "paper-auto-save-v1";
+const CODE_LANGUAGES = [
+  "plaintext",
+  "javascript",
+  "typescript",
+  "csharp",
+  "python",
+  "java",
+  "html",
+  "css",
+  "json",
+  "sql",
+  "bash",
+  "go",
+  "rust",
+  "php",
+  "ruby",
+];
 const initial = [
   {
     id: "welcome",
@@ -119,7 +136,12 @@ function markdown(html = "") {
           .join("\n") + "\n\n"
       );
     if (tag === "hr") return "---\n\n";
-    if (tag === "pre") return `\`\`\`\n${n.textContent}\n\`\`\`\n\n`;
+    if (tag === "pre") {
+      const language = n.dataset.language ||
+        n.querySelector("code")?.className.match(/(?:language|lang)-([\w#+.-]+)/)?.[1] ||
+        "";
+      return `\`\`\`${language}\n${n.textContent}\n\`\`\`\n\n`;
+    }
     if (tag === "code") return `\`${children}\``;
     if (tag === "table") {
       const rows = [...n.querySelectorAll("tr")].map(
@@ -152,6 +174,105 @@ const escapeHtml = (value) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
+function highlightCodeElement(code, language = "plaintext") {
+  if (!code) return;
+  const lang = String(language || "plaintext").toLowerCase(),
+    pattern =
+      /(\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b\d+(?:\.\d+)?\b|\b(?:as|async|await|break|case|catch|class|const|continue|default|do|else|enum|export|extends|false|finally|for|foreach|from|function|if|implements|import|in|interface|let|module|new|null|of|package|private|protected|public|return|static|super|switch|this|throw|true|try|typeof|using|var|void|while|yield|namespace|record|struct|select|where|group|order|by|into|join|on|def|elif|except|with|lambda|pass|not|and|or|is|None|self|print|raise|global|nonlocal|int|bool|string|object|decimal|Task|get|set)\b|[{}()[\].,;])/g;
+  if (lang === "plaintext") {
+    code.textContent = code.textContent;
+    return;
+  }
+  const fragment = document.createDocumentFragment();
+  let cursor = 0,
+    match;
+  while ((match = pattern.exec(code.textContent))) {
+    if (match.index > cursor)
+      fragment.append(document.createTextNode(code.textContent.slice(cursor, match.index)));
+    const token = match[0],
+      span = document.createElement("span");
+    span.className =
+      token.startsWith("//") || token.startsWith("/*")
+        ? "tok-comment"
+        : /^[\"'`]/.test(token)
+          ? "tok-string"
+          : /^\d/.test(token)
+            ? "tok-number"
+            : /^[{}()[\].,;]/.test(token)
+              ? "tok-punctuation"
+              : "tok-keyword";
+    span.textContent = token;
+    fragment.append(span);
+    cursor = pattern.lastIndex;
+  }
+  if (cursor < code.textContent.length)
+    fragment.append(document.createTextNode(code.textContent.slice(cursor)));
+  code.classList.add(`language-${lang}`);
+  code.replaceChildren(fragment);
+}
+function normalizeGeminiTimelines(root) {
+  const doc = root.ownerDocument || root,
+    body = root.body || root;
+  const isStep = (step) => {
+    const hasNumber = [...step.querySelectorAll("div")].some(
+        (node) =>
+          !node.children.length &&
+          /^\d{1,2}$/.test(node.textContent.trim()),
+      ),
+      hasTitle = [...step.querySelectorAll("div")].some(
+        (node) =>
+          !node.children.length &&
+          node.textContent.trim().length > 3 &&
+          !/^\d{1,2}$/.test(node.textContent.trim()),
+      );
+    return hasNumber && hasTitle && step.querySelector("p");
+  };
+  [...body.querySelectorAll("div")].forEach((container) => {
+    const children = [...container.children],
+      steps = children.filter((child) => child.tagName === "DIV" && isStep(child));
+    if (steps.length < 3 || steps.length < children.length * 0.75) return;
+    const timeline = doc.createElement("ol");
+    timeline.className = "gemini-timeline";
+    steps.forEach((step) => {
+      const number = [...step.querySelectorAll("div")].find(
+          (node) =>
+            !node.children.length &&
+            /^\d{1,2}$/.test(node.textContent.trim()),
+        )?.textContent.trim(),
+        title = [...step.querySelectorAll("div")].find(
+          (node) =>
+            !node.children.length &&
+            node.textContent.trim().length > 3 &&
+            !/^\d{1,2}$/.test(node.textContent.trim()),
+        )?.textContent.trim(),
+        item = doc.createElement("li"),
+        heading = doc.createElement("h3");
+      heading.textContent = title || `Step ${number || ""}`;
+      item.append(heading);
+      step.querySelectorAll("p").forEach((sourceParagraph) => {
+        const paragraph = sourceParagraph.cloneNode(true),
+          firstContent = [...paragraph.childNodes].find(
+            (node) =>
+              node.nodeType !== Node.TEXT_NODE || node.textContent.trim(),
+          );
+        if (
+          firstContent?.nodeType === Node.ELEMENT_NODE &&
+          new RegExp(`^\\s*${number}\\s*[.)]`).test(firstContent.textContent)
+        )
+          firstContent.remove();
+        while (
+          paragraph.firstChild?.nodeType === Node.TEXT_NODE &&
+          !paragraph.firstChild.textContent.trim()
+        )
+          paragraph.firstChild.remove();
+        if (paragraph.textContent.trim()) item.append(paragraph);
+      });
+      timeline.append(item);
+    });
+    steps[0].replaceWith(timeline);
+    steps.slice(1).forEach((step) => step.remove());
+  });
+}
 function markdownToHtml(source) {
   const inline = (value) =>
     escapeHtml(value)
@@ -172,11 +293,14 @@ function markdownToHtml(source) {
       continue;
     }
     if (/^```/.test(line)) {
-      const code = [];
+      const language = line.slice(3).trim().split(/\s/)[0],
+        code = [];
       i++;
       while (i < lines.length && !/^```/.test(lines[i])) code.push(lines[i++]);
       i++;
-      out.push(`<pre><code>${escapeHtml(code.join("\n"))}</code></pre>`);
+      out.push(
+        `<pre${language ? ` data-language="${escapeHtml(language)}"` : ""}><code${language ? ` class="language-${escapeHtml(language)}"` : ""}>${escapeHtml(code.join("\n"))}</code></pre>`,
+      );
       continue;
     }
     const heading = line.match(/^(#{1,6})\s+(.+)$/);
@@ -260,7 +384,7 @@ const safePath = (path) => {
   }
   return parts.join("/");
 };
-function sanitizeImportedHtml(source, readOnly = false) {
+function sanitizeImportedHtml(source, readOnly = false, preserveTextFormatting = false) {
   const doc = new DOMParser().parseFromString(source, "text/html"),
     allowed = new Set([
       "P",
@@ -303,6 +427,7 @@ function sanitizeImportedHtml(source, readOnly = false) {
       "DETAILS",
       "SUMMARY",
     ]);
+  if (preserveTextFormatting) normalizeGeminiTimelines(doc);
   const clean = (node, insideToggle = false, insideCode = false) => {
     if (node.nodeType === Node.TEXT_NODE)
       return document.createTextNode(node.textContent);
@@ -312,6 +437,7 @@ function sanitizeImportedHtml(source, readOnly = false) {
       isToggleContent =
         tag === "DIV" && node.classList.contains("toggle-content"),
       normalizeText =
+        !preserveTextFormatting &&
         (insideToggle || isToggleContent) &&
         !insideCode &&
         tag !== "PRE" &&
@@ -349,6 +475,8 @@ function sanitizeImportedHtml(source, readOnly = false) {
       "height",
       "colspan",
       "rowspan",
+      "lang",
+      "data-language",
       "color",
       "class",
     ]) {
@@ -367,10 +495,21 @@ function sanitizeImportedHtml(source, readOnly = false) {
         if (attr === "class") {
           const safe = value
             .split(/\s+/)
-            .filter((name) => preservedContentClasses.includes(name));
+            .filter(
+              (name) =>
+                preservedContentClasses.includes(name) ||
+                (insideCode && /^tok-(?:comment|string|number|keyword|punctuation)$/.test(name)) ||
+                ((tag === "PRE" || tag === "CODE") &&
+                  /^(?:language|lang)-[a-z0-9#+.-]{1,32}$/i.test(name)),
+            );
           if (safe.length) element.className = safe.join(" ");
           continue;
         }
+        if (
+          (attr === "lang" || attr === "data-language") &&
+          !/^[a-z0-9#+.-]{1,32}$/i.test(value)
+        )
+          continue;
         element.setAttribute(attr, value);
       }
     }
@@ -391,18 +530,6 @@ function sanitizeImportedHtml(source, readOnly = false) {
   const root = document.createElement("div");
   [...doc.body.childNodes].map(clean).forEach((node) => root.append(node));
   return root.innerHTML;
-}
-function normalizeToggleTextStyles(root) {
-  const normalize = (node) => {
-    if (node.closest("pre,code")) return;
-    node.style.removeProperty("color");
-    node.style.removeProperty("font-family");
-    node.style.removeProperty("font-size");
-    node.style.removeProperty("line-height");
-    if (!node.getAttribute("style")?.trim()) node.removeAttribute("style");
-  };
-  root?.querySelectorAll(".toggle-content").forEach(normalize);
-  root?.querySelectorAll(".toggle-content *").forEach(normalize);
 }
 const fileAsDataUrl = (file) =>
   new Promise((resolve, reject) => {
@@ -487,6 +614,7 @@ function App() {
     [toast, setToast] = useState(""),
     [mobileOpen, setMobileOpen] = useState(false),
     [saved, setSaved] = useState(true),
+    [codeLanguage, setCodeLanguage] = useState("javascript"),
     [autoSave, setAutoSave] = useState(() => {
       try {
         return localStorage.getItem(AUTO_SAVE_KEY) !== "false";
@@ -675,7 +803,12 @@ function App() {
               );
               if (page && editorRef.current) {
                 editorRef.current.innerHTML = page.html || "";
-                normalizeToggleTextStyles(editorRef.current);
+                normalizeGeminiTimelines(editorRef.current);
+                if (editorRef.current.innerHTML !== (page.html || ""))
+                  updateEditorHtmlRef.current?.(
+                    page.id,
+                    editorRef.current.innerHTML,
+                  );
               }
             }, 0);
           }
@@ -694,7 +827,9 @@ function App() {
       editorRef.current.innerHTML !== current.html
     ) {
       editorRef.current.innerHTML = current.html || "";
-      normalizeToggleTextStyles(editorRef.current);
+      normalizeGeminiTimelines(editorRef.current);
+      if (editorRef.current.innerHTML !== (current.html || ""))
+        updateEditorHtmlRef.current?.(current.id, editorRef.current.innerHTML);
     }
     historyRef.current = { pageId: currentId, undo: [], redo: [] };
     setHistoryVersion((version) => version + 1);
@@ -841,7 +976,6 @@ function App() {
     to.push({ html: editor.innerHTML });
     clearTimeout(contentSaveTimer.current);
     editor.innerHTML = target.html;
-    normalizeToggleTextStyles(editor);
     updateEditorHtmlRef.current?.(id, editor.innerHTML);
     setSelectionBar(null);
     const range = document.createRange();
@@ -1236,6 +1370,7 @@ function App() {
     }
     if (kind === "code") {
       const code = document.createElement("code");
+      wrapper.dataset.language = codeLanguage;
       wrapper.append(code);
       content = code;
     }
@@ -1260,7 +1395,8 @@ function App() {
     } else {
       const fragment = range.extractContents(),
         plainText = fragment.textContent;
-      if (kind === "code" || kind === "equation")
+      if (kind === "code") content.textContent = plainText;
+      else if (kind === "equation")
         wrapper.textContent = plainText;
       else if (kind === "toggle") {
         wrapper.querySelector("summary").replaceChildren(fragment);
@@ -1269,6 +1405,7 @@ function App() {
       } else content.append(fragment);
       range.insertNode(wrapper);
     }
+    if (kind === "code") highlightCodeElement(wrapper.querySelector("code"), codeLanguage);
     const nextRange = document.createRange();
     if (kind === "toggle") {
       const body = wrapper.querySelector(".toggle-content"),
@@ -1286,6 +1423,71 @@ function App() {
   const applyColor = (command, color) => {
     runCommand(command, color);
     setColorOpen(false);
+  };
+  const applyLineSpacing = (lineHeight) => {
+    restoreSelection();
+    const editor = editorRef.current,
+      selection = window.getSelection();
+    if (!editor || !selection?.rangeCount || !editor.contains(selection.anchorNode))
+      return;
+    recordUndo();
+    const range = selection.getRangeAt(0),
+      blocks = range.collapsed
+        ? [findEditorBlock(range.startContainer)].filter(Boolean)
+        : [...editor.querySelectorAll("p,h1,h2,h3,h4,h5,h6,li,blockquote,pre")]
+            .filter((element) => range.intersectsNode(element));
+    blocks.forEach((element) => {
+      element.style.lineHeight = lineHeight;
+    });
+    rememberSelection();
+    if (current) updateEditorHtml(current.id, editor.innerHTML);
+  };
+  const applyDefaultTextStyles = () => {
+    restoreSelection();
+    const editor = editorRef.current,
+      selection = window.getSelection();
+    if (!editor || !selection?.rangeCount || !editor.contains(selection.anchorNode))
+      return;
+    const range = selection.getRangeAt(0),
+      blocks = range.collapsed
+        ? [findEditorBlock(range.startContainer)].filter(
+            (element) => element && element !== editor && element.tagName !== "PRE",
+          )
+        : [...editor.querySelectorAll("p,h1,h2,h3,h4,h5,h6,li,blockquote,summary,div")]
+            .filter((element) => range.intersectsNode(element));
+    if (!blocks.length) return;
+    recordUndo();
+    blocks.forEach((block) => {
+      const tag = block.tagName.toLowerCase(),
+        isHeading = /^h[1-6]$/.test(tag),
+        sizes = { h1: "27px", h2: "21px", h3: "17px", h4: "16px", h5: "14px", h6: "14px" };
+      [block, ...block.querySelectorAll("*")].forEach((element) => {
+        [
+          "color",
+          "font-family",
+          "font-size",
+          "font-weight",
+          "line-height",
+          "letter-spacing",
+          "word-spacing",
+          "text-transform",
+          "font-variant",
+        ].forEach((property) => element.style.removeProperty(property));
+        element.removeAttribute("color");
+        element.removeAttribute("size");
+        if (!element.getAttribute("style")?.trim()) element.removeAttribute("style");
+      });
+      block.style.fontFamily = isHeading ? "Manrope, sans-serif" : "DM Sans, sans-serif";
+      block.style.fontSize = isHeading ? sizes[tag] || "14px" : "14px";
+      block.style.color = tag === "blockquote" ? "#74796c" : isHeading ? "#282924" : "#484943";
+      block.style.lineHeight = isHeading ? "1.3" : "1.8";
+      if (isHeading) block.style.fontWeight = "700";
+      if (tag === "p") block.style.margin = "0 0 10px";
+      if (["h1", "h2", "h3"].includes(tag)) block.style.margin = "20px 0 9px";
+      if (["h4", "h5", "h6"].includes(tag)) block.style.margin = "17px 0 8px";
+    });
+    rememberSelection();
+    if (current) updateEditorHtml(current.id, editor.innerHTML);
   };
   const makePageFromSelection = (parentId) => {
     restoreSelection();
@@ -1599,7 +1801,6 @@ function App() {
   const saveHtml = () => {
     const editor = editorRef.current;
     if (!editor || !current) return;
-    normalizeToggleTextStyles(editor);
     const syncEdit = activeSyncEdit(),
       selection = window.getSelection(),
       anchor =
@@ -1623,6 +1824,71 @@ function App() {
       () => updateEditorHtml(pageId, html, syncEdit),
       350,
     );
+  };
+  const pasteRichContent = (event) => {
+    const editor = editorRef.current,
+      clipboard = event.clipboardData;
+    if (!editor || !clipboard) return;
+    const html = clipboard.getData("text/html"),
+      plainText = clipboard.getData("text/plain");
+    const contentHtml = html
+      ? sanitizeImportedHtml(html, false, true)
+      : /```/.test(plainText)
+        ? sanitizeImportedHtml(markdownToHtml(plainText), false, true)
+        : "";
+    if (!contentHtml) return;
+
+    event.preventDefault();
+    recordUndo();
+    const holder = document.createElement("div");
+    holder.innerHTML = contentHtml;
+    holder.querySelectorAll("pre").forEach((pre) => {
+      let code = pre.querySelector("code");
+      if (!code) {
+        code = document.createElement("code");
+        code.textContent = pre.textContent;
+        pre.replaceChildren(code);
+      }
+      const languageClass = [...code.classList, ...pre.classList].find((name) =>
+          /^(?:language|lang)-[a-z0-9#+.-]{1,32}$/i.test(name),
+        ),
+        language =
+          pre.dataset.language ||
+          code.getAttribute("lang") ||
+          languageClass?.replace(/^(?:language|lang)-/i, "") ||
+          "plaintext";
+      pre.dataset.language = language;
+      highlightCodeElement(code, language);
+    });
+    const fragment = document.createDocumentFragment();
+    while (holder.firstChild) fragment.append(holder.firstChild);
+    if (!fragment.hasChildNodes()) {
+      if (plainText) document.execCommand("insertText", false, plainText);
+      saveHtml();
+      return;
+    }
+
+    const selection = window.getSelection(),
+      range = document.createRange();
+    if (selection?.rangeCount && editor.contains(selection.anchorNode)) {
+      const selectedRange = selection.getRangeAt(0);
+      range.setStart(selectedRange.startContainer, selectedRange.startOffset);
+      range.setEnd(selectedRange.endContainer, selectedRange.endOffset);
+    } else {
+      range.selectNodeContents(editor);
+      range.collapse(false);
+    }
+    range.deleteContents();
+    const lastInserted = fragment.lastChild;
+    range.insertNode(fragment);
+    if (lastInserted) {
+      range.setStartAfter(lastInserted);
+      range.collapse(true);
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      savedRange.current = range.cloneRange();
+    }
+    saveHtml();
   };
   const results = useMemo(
     () =>
@@ -2152,6 +2418,76 @@ function App() {
                   >
                     <FileCode2 size={15} />
                   </button>
+                  <select
+                    className="code-language-select"
+                    aria-label="Code language for the next code block"
+                    title="Code language"
+                    value={codeLanguage}
+                    onMouseDown={rememberSelection}
+                    onChange={(event) => {
+                      if (event.target.value === "other") {
+                        const custom = prompt("Enter a code language");
+                        if (custom?.trim())
+                          setCodeLanguage(
+                            custom
+                              .trim()
+                              .toLowerCase()
+                              .replace(/[^a-z0-9#+.-]+/g, "-"),
+                          );
+                      } else setCodeLanguage(event.target.value);
+                    }}
+                  >
+                    <option value="plaintext">Plain text</option>
+                    <option value="javascript">JavaScript</option>
+                    <option value="typescript">TypeScript</option>
+                    <option value="csharp">C#</option>
+                    <option value="python">Python</option>
+                    <option value="java">Java</option>
+                    <option value="html">HTML</option>
+                    <option value="css">CSS</option>
+                    <option value="json">JSON</option>
+                    <option value="sql">SQL</option>
+                    <option value="bash">Bash</option>
+                    <option value="go">Go</option>
+                    <option value="rust">Rust</option>
+                    <option value="php">PHP</option>
+                    <option value="ruby">Ruby</option>
+                    {!CODE_LANGUAGES.includes(codeLanguage) && (
+                      <option value={codeLanguage}>{codeLanguage}</option>
+                    )}
+                    <option value="other">Other…</option>
+                  </select>
+                  <select
+                    className="line-spacing-select"
+                    aria-label="Line spacing for selected text"
+                    title="Line spacing"
+                    defaultValue=""
+                    onMouseDown={rememberSelection}
+                    onChange={(event) => {
+                      if (event.target.value)
+                        applyLineSpacing(event.target.value);
+                      event.target.value = "";
+                    }}
+                  >
+                    <option value="">Spacing</option>
+                    <option value="1.2">Compact</option>
+                    <option value="1.5">Normal</option>
+                    <option value="1.75">Relaxed</option>
+                    <option value="2">Loose</option>
+                  </select>
+                  <button
+                    className="default-settings-button"
+                    title="Apply page default font, size, color, and spacing"
+                    aria-label="Default settings"
+                    onMouseDown={(event) => {
+                      event.preventDefault();
+                      rememberSelection();
+                    }}
+                    onClick={applyDefaultTextStyles}
+                  >
+                    <Sparkles size={13} />
+                    <span>Default settings</span>
+                  </button>
                   <button
                     title="Divider"
                     onMouseDown={(e) => {
@@ -2171,6 +2507,7 @@ function App() {
                   data-placeholder="Write something, or press ‘/’ for commands…"
                   onBeforeInput={recordUndo}
                   onInput={saveHtml}
+                  onPaste={pasteRichContent}
                   onToggle={saveHtml}
                   onKeyDown={(e) => {
                     if (
@@ -2266,6 +2603,17 @@ function App() {
             >
               <b>A</b>
               <ChevronDown size={11} />
+            </button>
+            <button
+              title="Default settings"
+              aria-label="Default settings"
+              onMouseDown={rememberSelection}
+              onClick={() => {
+                applyDefaultTextStyles();
+                setSelectionBar(null);
+              }}
+            >
+              <Sparkles size={14} />
             </button>
           </div>
           {colorOpen && (
@@ -2829,7 +3177,7 @@ function PublishedPage({ page, pages }) {
                 <div
                   className="published-content"
                   dangerouslySetInnerHTML={{
-                    __html: sanitizeImportedHtml(page.html || "", true),
+                    __html: sanitizeImportedHtml(page.html || "", true, true),
                   }}
                 />
                 {children.length > 0 && (

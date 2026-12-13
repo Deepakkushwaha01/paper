@@ -1,6 +1,6 @@
 export const preservedContentClasses = [
   'callout', 'todo-block', 'equation-block', 'synced-block', 'synced-label',
-  'synced-content', 'toggle-content', 'cl-list-item', 'cl-list-number-circle',
+  'synced-content', 'toggle-content', 'gemini-timeline', 'cl-list-item', 'cl-list-number-circle',
   'cl-list-item-body', 'cl-list-item-main-row', 'cl-list-item-title-group',
   'cl-list-item-title', 'cl-list-item-badge', 'cl-list-item-trailing',
   'cl-list-item-value',
@@ -13,7 +13,10 @@ const safeStyleProperties = new Set([
   'margin-top', 'margin-right', 'margin-bottom', 'margin-left', 'border',
   'border-top', 'border-right', 'border-bottom', 'border-left', 'border-radius',
   'font-size', 'font-weight', 'font-style', 'font-family', 'line-height',
-  'text-align', 'white-space', 'overflow-wrap', 'max-width', 'width', 'height',
+  'font-variant', 'letter-spacing', 'word-spacing', 'text-decoration',
+  'text-transform', 'vertical-align', 'text-align', 'white-space', 'overflow-wrap',
+  'margin-block-start', 'margin-block-end', 'padding-block-start', 'padding-block-end',
+  'max-width', 'width', 'height',
 ])
 
 export function sanitizeInlineStyle(value = '', { normalizeText = false } = {}) {
