@@ -115,8 +115,16 @@ function readAttributes(source, tag, relativePrefix, normalizeText = false) {
       continue
     }
     if (name === 'class') {
-      const safe = value.split(/\s+/).filter(item => preservedContentClasses.includes(item))
+      const safe = value.split(/\s+/).filter(item =>
+        preservedContentClasses.includes(item) ||
+        (tag === 'span' && /^tok-(?:comment|string|number|keyword|punctuation|type|identifier)$/.test(item)) ||
+        (['pre', 'code'].includes(tag) && /^(?:language|lang)-[a-z0-9#+.-]{1,32}$/i.test(item))
+      )
       if (safe.length) attrs.push(`class="${safe.join(' ')}"`)
+      continue
+    }
+    if (name === 'data-language' && tag === 'pre' && /^[a-z0-9#+.-]{1,32}$/i.test(value)) {
+      attrs.push(`data-language="${escapeHtml(value)}"`)
       continue
     }
     if (name === 'open' && tag === 'details') {
