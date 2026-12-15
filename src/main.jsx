@@ -668,6 +668,7 @@ function download(name, data, type = "text/plain") {
 function App() {
   const [workspaces, setWorkspaces] = useState(readWorkspaces);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState(() => readWorkspaces().activeId);
+  const [workspaceReady, setWorkspaceReady] = useState(false);
   const activeWorkspace = workspaces.workspaces.find((item) => item.id === activeWorkspaceId);
   const orderedWorkspaces = [...workspaces.workspaces].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
   const [data, setData] = useState(() => activeWorkspace?.data || readState());
@@ -870,24 +871,12 @@ function App() {
   useEffect(() => {
     if (bootRef.current) return;
     bootRef.current = true;
-    const saveFallback = (workspace) =>
-      fetch(`/api/workspace?workspaceId=${encodeURIComponent(activeWorkspaceId)}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...workspace,
-          workspaceId: activeWorkspace?.id || activeWorkspaceId,
-          workspaceName: activeWorkspace?.name || "Workspace",
-          workspaceCreatedAt: activeWorkspace?.createdAt ?? 0,
-          activeWorkspaceId: activeWorkspaceId,
-        }),
-      });
     fetch(`/api/workspace?workspaceId=${encodeURIComponent(activeWorkspaceId)}`)
       .then(async (response) => {
-        setRepoAvailable(true);
+        setRepoAvailable(response.ok);
         if (response.ok) {
           const workspace = await response.json();
-          if (!userEditedRef.current && Array.isArray(workspace.pages)) {
+          if (Array.isArray(workspace.pages)) {
             const next = {
               ...workspace,
               currentId: workspace.pages.some(
@@ -926,13 +915,10 @@ function App() {
               }
             }, 0);
           }
-        } else if (response.status === 404 && !userEditedRef.current) {
-          const fallback = activeWorkspace?.data || readState(),
-            saved = await saveFallback(fallback);
-          setRepoAvailable(saved.ok);
         }
       })
-      .catch(() => setRepoAvailable(false));
+      .catch(() => setRepoAvailable(false))
+      .finally(() => setWorkspaceReady(true));
   }, []);
   useEffect(() => {
     if (
@@ -947,7 +933,7 @@ function App() {
     }
     historyRef.current = { pageId: currentId, undo: [], redo: [] };
     setHistoryVersion((version) => version + 1);
-  }, [currentId]);
+  }, [currentId, current?.html]);
   useEffect(() => {
     const onKey = (e) => {
       const mod = e.metaKey || e.ctrlKey,
@@ -2168,6 +2154,7 @@ function App() {
   };
 
   if (isPublishRoute) return <PublishedPage page={publishPage} pages={pages} workspaces={workspaces.workspaces} workspaceId={activeWorkspaceId} routePageId={publishMatch?.[1] ? decodeURIComponent(publishMatch[1]) : null} />;
+  if (!workspaceReady) return <div className="app-shell" style={{ display: "grid", placeItems: "center", minHeight: "100vh", color: "var(--muted, #8d8d82)" }}>Loading your saved workspace…</div>;
 
   return (
     <div className="app-shell" style={{ "--sidebar-width": `${sidebarWidth}px` }}>
