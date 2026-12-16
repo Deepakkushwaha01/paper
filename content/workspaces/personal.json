@@ -3,7 +3,7 @@
     {
       "title": "System Design",
       "html": "<p><br></p>",
-      "updatedAt": 1797145412544,
+      "updatedAt": 1797409843090,
       "id": "f47f0bf9-3044-413e-9b09-677b08245ea3",
       "parentId": null,
       "icon": "📄",
@@ -415,15 +415,6 @@
       "cover": ""
     },
     {
-      "id": "63fa45d9-225a-40ac-908b-0c1a5d9b5d72",
-      "title": "",
-      "icon": "✳",
-      "parentId": "ec1b6956-ee79-4dde-aeeb-472042bdb911",
-      "html": "<p><br></p>",
-      "updatedAt": 1797401748918,
-      "cover": ""
-    },
-    {
       "id": "54af7961-45b4-4082-af8b-e9d0488fd673",
       "title": "Subquery",
       "icon": "✳",
@@ -442,7 +433,7 @@
       "cover": ""
     }
   ],
-  "currentId": "dbf819e6-d891-4e1d-89f6-59a435b17ddb",
+  "currentId": "f47f0bf9-3044-413e-9b09-677b08245ea3",
   "favorites": [],
   "workspaceId": "personal",
   "workspaceName": "2027 Interview Preparation - 4.5 year",
