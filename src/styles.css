@@ -1408,44 +1408,27 @@ input:focus-visible {
   font-weight: 700;
   letter-spacing: 0.8px;
 }
-.published-edit-actions {
-  display: flex;
+.published-return-editor {
+  height: 30px;
+  margin-left: auto;
+  padding: 0 9px;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-left: auto;
-}
-.published-edit-actions button {
-  min-height: 30px;
-  padding: 0 9px;
   border: 1px solid #e5e4de;
   border-radius: 6px;
   background: #fff;
   color: #5f6659;
-  font: 600 10px "DM Sans", sans-serif;
-  cursor: pointer;
+  text-decoration: none;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
 }
-.published-edit-actions button:hover {
+.published-return-editor:hover {
   background: #f0f2ed;
 }
-.published-edit-actions button[hidden] {
-  display: none;
-}
-.published-edit-actions [data-edit-status] {
-  color: #8b8c82;
-  font-size: 9px;
-}
-.published-editing .published-page h1[contenteditable="true"],
-.published-editing .published-content[contenteditable="true"] {
-  outline: 2px solid #9ba88f66;
-  outline-offset: 5px;
-  border-radius: 2px;
-}
-.published-editing .published-page h1[contenteditable="true"]:focus,
-.published-editing .published-content[contenteditable="true"]:focus {
-  outline-color: #7b8b70;
-}
 .published-actions {
-  margin-left: auto;
+  margin-left: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -3033,6 +3016,15 @@ input:focus-visible {
   }
   .read-only-badge {
     flex: none;
+  }
+  .published-return-editor {
+    flex: none;
+    width: 30px;
+    justify-content: center;
+    padding: 0;
+  }
+  .published-return-editor span {
+    display: none;
   }
   .published-container {
     width: calc(100% - 12px);

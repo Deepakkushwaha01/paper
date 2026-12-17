@@ -667,7 +667,11 @@ function download(name, data, type = "text/plain") {
 }
 function App() {
   const [workspaces, setWorkspaces] = useState(readWorkspaces);
-  const [activeWorkspaceId, setActiveWorkspaceId] = useState(() => readWorkspaces().activeId);
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState(() => {
+    const saved = readWorkspaces();
+    const requestedId = new URLSearchParams(window.location.search).get("workspaceId");
+    return saved.workspaces.some((item) => item.id === requestedId) ? requestedId : saved.activeId;
+  });
   const [workspaceReady, setWorkspaceReady] = useState(false);
   const activeWorkspace = workspaces.workspaces.find((item) => item.id === activeWorkspaceId);
   const orderedWorkspaces = [...workspaces.workspaces].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
@@ -877,13 +881,16 @@ function App() {
         if (response.ok) {
           const workspace = await response.json();
           if (Array.isArray(workspace.pages)) {
+            const requestedPageId = new URLSearchParams(window.location.search).get("pageId");
             const next = {
               ...workspace,
-              currentId: workspace.pages.some(
-                (page) => page.id === workspace.currentId,
-              )
-                ? workspace.currentId
-                : workspace.pages[0]?.id || null,
+              currentId: workspace.pages.some((page) => page.id === requestedPageId)
+                ? requestedPageId
+                : workspace.pages.some(
+                    (page) => page.id === workspace.currentId,
+                  )
+                  ? workspace.currentId
+                  : workspace.pages[0]?.id || null,
             };
             setData(next);
             setWorkspaces((previous) => {
@@ -3486,6 +3493,14 @@ function PublishedPage({ page: initialPage, pages: initialPages, workspaces = []
             </div>}
           </div>}
           <span className="read-only-badge">READ ONLY</span>
+          <a
+            className="published-return-editor"
+            href={`/?workspaceId=${encodeURIComponent(selectedWorkspaceId || "")}&pageId=${encodeURIComponent(page?.id || "")}`}
+            title="Return to editor"
+          >
+            <Pencil size={14} />
+            <span>Back to editor</span>
+          </a>
           <div className="published-actions">
             {page && (
               <button className="published-copy" onClick={copyLink}>
