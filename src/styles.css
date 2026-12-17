@@ -2071,10 +2071,114 @@ input:focus-visible {
   letter-spacing: 1.15px;
   font-weight: 700;
 }
+.published-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  margin: 0 3px 9px;
+  padding: 0 9px;
+  border: 1px solid #e8e7e1;
+  border-radius: 6px;
+  background: #fff;
+  color: #92938a;
+}
+.published-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #484941;
+  font: 12px "DM Sans", sans-serif;
+}
+.published-search input::placeholder {
+  color: #a09f97;
+}
+.published-search button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: #92938a;
+  cursor: pointer;
+}
+.published-search > span {
+  flex: none;
+  font: 21px/1 "DM Sans", sans-serif;
+}
 .published-tree {
   flex: 1;
   overflow: auto;
   overscroll-behavior: contain;
+}
+.published-search-results {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.published-search-results > button {
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  gap: 8px;
+  padding: 8px 9px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #66675f;
+  text-align: left;
+  cursor: pointer;
+}
+.published-search-results > a {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 9px;
+  border-radius: 5px;
+  color: #66675f;
+  text-align: left;
+  text-decoration: none;
+}
+.published-search-results > a:hover {
+  background: #eae9e3;
+}
+.published-search-results > button:hover,
+.published-search-results > button.active {
+  background: #eae9e3;
+}
+.published-search-results > button > span:first-child {
+  flex: none;
+  width: 16px;
+}
+.published-search-results > a > span:first-child {
+  flex: none;
+  width: 16px;
+}
+.published-search-results strong,
+.published-search-results small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.published-search-results strong {
+  color: #484941;
+  font-size: 11px;
+  font-weight: 500;
+}
+.published-search-results small {
+  margin-top: 3px;
+  color: #a09f97;
+  font-size: 9px;
+  white-space: nowrap;
+}
+.published-search-results p {
+  padding: 4px 9px;
+  color: #a09f97;
+  font-size: 11px;
 }
 .published-nav-row {
   height: 32px;

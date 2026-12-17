@@ -3297,6 +3297,7 @@ function PublishedPage({ page: initialPage, pages: initialPages, workspaces = []
   const [copied, setCopied] = useState(false),
     [sidebarOpen, setSidebarOpen] = useState(false),
     [collapsed, setCollapsed] = useState([]),
+    [searchQuery, setSearchQuery] = useState(""),
     [selectedWorkspaceId, setSelectedWorkspaceId] = useState(() => {
       const queryWorkspaceId = new URLSearchParams(window.location.search).get("workspaceId");
       if (queryWorkspaceId) return queryWorkspaceId;
@@ -3312,6 +3313,15 @@ function PublishedPage({ page: initialPage, pages: initialPages, workspaces = []
   const selectedWorkspace = orderedWorkspaces.find((item) => item.id === selectedWorkspaceId),
     pages = selectedWorkspace?.data?.pages || initialPages,
     page = pages.find((item) => item.id === selectedPageId) || (selectedWorkspaceId === workspaceId ? initialPage : null) || pages.find((item) => item.id === selectedWorkspace?.data?.currentId) || pages[0] || null;
+  const searchIndex = useMemo(() => pages.map((item) => {
+    const body = new DOMParser().parseFromString(item.html || "", "text/html").body.textContent || "";
+    return { item, text: `${item.title || "Untitled"} ${body}`.toLocaleLowerCase() };
+  }), [pages]);
+  const searchResults = useMemo(() => {
+    const query = searchQuery.trim().toLocaleLowerCase();
+    if (!query) return [];
+    return searchIndex.filter((entry) => entry.text.includes(query)).map((entry) => entry.item);
+  }, [searchIndex, searchQuery]);
   useEffect(() => {
     if (!sidebarOpen) return undefined;
     const closeOnEscape = (event) => {
@@ -3350,6 +3360,16 @@ function PublishedPage({ page: initialPage, pages: initialPages, workspaces = []
     setSelectedPageId(nextPage?.id);
     setWorkspacePickerOpen(false);
     if (nextPage) window.history.replaceState(null, "", `/publish/${encodeURIComponent(nextPage.id)}?workspaceId=${encodeURIComponent(workspace.id)}`);
+  };
+  const pagePath = (item) => {
+    const path = [], seen = new Set();
+    let node = item;
+    while (node && !seen.has(node.id)) {
+      seen.add(node.id);
+      path.unshift(node.title || "Untitled");
+      node = pages.find((candidate) => candidate.id === node.parentId);
+    }
+    return path.join(" / ");
   };
   const tree = (parentId = null, depth = 0) =>
     pages
@@ -3419,7 +3439,27 @@ function PublishedPage({ page: initialPage, pages: initialPages, workspaces = []
           <X size={18} />
         </button>
         <div className="published-tree-heading">PAGES</div>
-        <nav className="published-tree">{tree()}</nav>
+        <label className="published-search">
+          <Search size={15} aria-hidden="true" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            placeholder="Search pages"
+            aria-label="Search published pages"
+          />
+          {searchQuery && <button type="button" onClick={() => setSearchQuery("")} aria-label="Clear search"><X size={14} /></button>}
+        </label>
+        {searchQuery.trim() ? (
+          <nav className="published-search-results" aria-label="Search results">
+            {searchResults.length ? searchResults.map((item) => (
+              <button key={item.id} className={page?.id === item.id ? "active" : ""} onClick={() => { navigatePage(item.id); setSidebarOpen(false); }}>
+                <span>{item.icon || "✳"}</span>
+                <span><strong>{item.title || "Untitled"}</strong><small>{pagePath(item)}</small></span>
+              </button>
+            )) : <p>No matching pages</p>}
+          </nav>
+        ) : <nav className="published-tree">{tree()}</nav>}
       </aside>
       <main className="published-shell">
         <header className="published-topbar">
