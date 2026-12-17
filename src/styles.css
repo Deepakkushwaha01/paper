@@ -1408,6 +1408,42 @@ input:focus-visible {
   font-weight: 700;
   letter-spacing: 0.8px;
 }
+.published-edit-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.published-edit-actions button {
+  min-height: 30px;
+  padding: 0 9px;
+  border: 1px solid #e5e4de;
+  border-radius: 6px;
+  background: #fff;
+  color: #5f6659;
+  font: 600 10px "DM Sans", sans-serif;
+  cursor: pointer;
+}
+.published-edit-actions button:hover {
+  background: #f0f2ed;
+}
+.published-edit-actions button[hidden] {
+  display: none;
+}
+.published-edit-actions [data-edit-status] {
+  color: #8b8c82;
+  font-size: 9px;
+}
+.published-editing .published-page h1[contenteditable="true"],
+.published-editing .published-content[contenteditable="true"] {
+  outline: 2px solid #9ba88f66;
+  outline-offset: 5px;
+  border-radius: 2px;
+}
+.published-editing .published-page h1[contenteditable="true"]:focus,
+.published-editing .published-content[contenteditable="true"]:focus {
+  outline-color: #7b8b70;
+}
 .published-actions {
   margin-left: auto;
   display: flex;
