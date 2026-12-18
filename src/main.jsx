@@ -37,6 +37,7 @@ import {
   Trash2,
   Copy,
   Smile,
+  Star,
   Check,
   SearchX,
   FilePlus2,
@@ -699,6 +700,8 @@ function App() {
     [collapsed, setCollapsed] = useState([]),
     [dragId, setDragId] = useState(null),
     [dropHint, setDropHint] = useState(null),
+    [favoriteDragId, setFavoriteDragId] = useState(null),
+    [favoriteDropHint, setFavoriteDropHint] = useState(null),
     [historyVersion, setHistoryVersion] = useState(0);
   const editorRef = useRef(null),
     titleRef = useRef(null),
@@ -716,6 +719,7 @@ function App() {
     updateEditorHtmlRef = useRef(null);
   currentIdRef.current = currentId;
   const current = pages.find((p) => p.id === currentId);
+  const favoritePages = favorites.map((id) => pages.find((page) => page.id === id)).filter(Boolean);
   const publishMatch = window.location.pathname.match(
       /^\/publish(?:\/([^/]+))?\/?$/,
     ),
@@ -1331,6 +1335,16 @@ function App() {
           : "Page order updated",
     );
   };
+  const moveFavorite = (sourceId, targetId, afterTarget) => {
+    if (!sourceId || sourceId === targetId || !favorites.includes(sourceId)) return;
+    const nextFavorites = favorites.filter((id) => id !== sourceId);
+    const targetIndex = nextFavorites.indexOf(targetId);
+    if (targetIndex < 0) return;
+    nextFavorites.splice(targetIndex + (afterTarget ? 1 : 0), 0, sourceId);
+    persist({ ...data, favorites: nextFavorites });
+    setFavoriteDragId(null);
+    setFavoriteDropHint(null);
+  };
   const onRowDragOver = (event, page) => {
     event.preventDefault();
     event.stopPropagation();
@@ -1351,6 +1365,7 @@ function App() {
       .map((p) => {
         const hasChildren = pages.some((child) => child.parentId === p.id),
           isCollapsed = collapsed.includes(p.id),
+          isFavorite = favorites.includes(p.id),
           hint = dropHint?.id === p.id ? dropHint.mode : "";
         return (
           <div key={p.id}>
@@ -1423,6 +1438,24 @@ function App() {
                 onClick={() => createPage(p.id)}
               >
                 <Plus size={13} />
+              </button>
+              <button
+                className={`row-favorite ${isFavorite ? "is-favorite" : ""}`}
+                title={isFavorite ? "Remove from favorites" : "Add to favorites"}
+                aria-label={`${isFavorite ? "Remove" : "Add"} ${p.title || "Untitled"} ${isFavorite ? "from" : "to"} favorites`}
+                aria-pressed={isFavorite}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  persist({
+                    ...data,
+                    favorites: isFavorite
+                      ? favorites.filter((id) => id !== p.id)
+                      : [...favorites, p.id],
+                  });
+                  setToast(isFavorite ? "Removed from favorites" : "Added to favorites");
+                }}
+              >
+                <Star size={13} fill={isFavorite ? "currentColor" : "none"} />
               </button>
             </div>
             {!isCollapsed && tree(p.id, depth + 1)}
@@ -2215,6 +2248,74 @@ function App() {
           </button>
         </nav>
         <div className="sidebar-section">
+          {favoritePages.length > 0 && (
+            <section className="favorites-section">
+              <div className="section-heading favorites-heading">
+                <span>FAVORITES</span>
+                <Star size={13} />
+              </div>
+              <div className="favorite-list">
+                {favoritePages.map((page) => (
+                  <div
+                    key={page.id}
+                    className={`favorite-row ${page.id === currentId ? "active" : ""} ${favoriteDragId === page.id ? "is-dragging" : ""} ${favoriteDropHint?.id === page.id ? favoriteDropHint.after ? "drop-after" : "drop-before" : ""}`}
+                    onDragOver={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      const rect = event.currentTarget.getBoundingClientRect();
+                      setFavoriteDropHint({ id: page.id, after: event.clientY >= rect.top + rect.height / 2 });
+                    }}
+                    onDragLeave={(event) => {
+                      event.stopPropagation();
+                      if (!event.currentTarget.contains(event.relatedTarget)) setFavoriteDropHint(null);
+                    }}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      const sourceId = event.dataTransfer.getData("application/x-paper-favorite") || favoriteDragId;
+                      const afterTarget = favoriteDropHint?.id === page.id
+                        ? favoriteDropHint.after
+                        : event.clientY >= event.currentTarget.getBoundingClientRect().top + event.currentTarget.getBoundingClientRect().height / 2;
+                      moveFavorite(sourceId, page.id, afterTarget);
+                    }}
+                  >
+                    <button
+                      className="favorite-drag-grip"
+                      draggable
+                      title={`Reorder ${page.title || "Untitled"}`}
+                      aria-label={`Drag to reorder ${page.title || "Untitled"}`}
+                      onDragStart={(event) => {
+                        event.dataTransfer.setData("application/x-paper-favorite", page.id);
+                        event.dataTransfer.effectAllowed = "move";
+                        setFavoriteDragId(page.id);
+                      }}
+                      onDragEnd={() => {
+                        setFavoriteDragId(null);
+                        setFavoriteDropHint(null);
+                      }}
+                    >
+                      <GripVertical size={12} />
+                    </button>
+                    <button className="favorite-page-link" onClick={() => setCurrent(page.id)}>
+                      <span>{page.icon || "✳"}</span>
+                      <span>{page.title || "Untitled"}</span>
+                    </button>
+                    <button
+                      className="favorite-remove"
+                      title={`Remove ${page.title || "Untitled"} from favorites`}
+                      aria-label={`Remove ${page.title || "Untitled"} from favorites`}
+                      onClick={() => {
+                        persist({ ...data, favorites: favorites.filter((id) => id !== page.id) });
+                        setToast("Removed from favorites");
+                      }}
+                    >
+                      <Star size={13} fill="currentColor" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
           <div className="section-heading">
             <span>PRIVATE</span>
             <div className="section-heading-actions">
