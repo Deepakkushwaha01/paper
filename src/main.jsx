@@ -702,6 +702,7 @@ function App() {
     [dropHint, setDropHint] = useState(null),
     [favoriteDragId, setFavoriteDragId] = useState(null),
     [favoriteDropHint, setFavoriteDropHint] = useState(null),
+    [favoritesCollapsed, setFavoritesCollapsed] = useState(false),
     [historyVersion, setHistoryVersion] = useState(0);
   const editorRef = useRef(null),
     titleRef = useRef(null),
@@ -2251,10 +2252,13 @@ function App() {
           {favoritePages.length > 0 && (
             <section className="favorites-section">
               <div className="section-heading favorites-heading">
-                <span>FAVORITES</span>
+                <button className="favorites-toggle" aria-expanded={!favoritesCollapsed} onClick={() => setFavoritesCollapsed((value) => !value)}>
+                  <ChevronDown size={13} className={favoritesCollapsed ? "collapsed" : ""} />
+                  <span>FAVORITES</span>
+                </button>
                 <Star size={13} />
               </div>
-              <div className="favorite-list">
+              {!favoritesCollapsed && <div className="favorite-list">
                 {favoritePages.map((page) => (
                   <div
                     key={page.id}
@@ -2313,7 +2317,7 @@ function App() {
                     </button>
                   </div>
                 ))}
-              </div>
+              </div>}
             </section>
           )}
           <div className="section-heading">
@@ -3423,6 +3427,7 @@ function PublishedPage({ page: initialPage, pages: initialPages, workspaces = []
   const [copied, setCopied] = useState(false),
     [sidebarOpen, setSidebarOpen] = useState(false),
     [collapsed, setCollapsed] = useState([]),
+    [favoritesCollapsed, setFavoritesCollapsed] = useState(false),
     [searchQuery, setSearchQuery] = useState(""),
     [selectedWorkspaceId, setSelectedWorkspaceId] = useState(() => {
       const queryWorkspaceId = new URLSearchParams(window.location.search).get("workspaceId");
@@ -3566,15 +3571,20 @@ function PublishedPage({ page: initialPage, pages: initialPages, workspaces = []
         </button>
         {favoritePages.length > 0 && (
           <>
-            <div className="published-tree-heading">FAVORITES</div>
-            <nav className="published-favorites" aria-label="Favorite pages">
+            <div className="published-tree-heading favorites-tree-heading">
+              <button type="button" className="published-favorites-toggle" aria-expanded={!favoritesCollapsed} onClick={() => setFavoritesCollapsed((value) => !value)}>
+                <ChevronDown size={13} className={favoritesCollapsed ? "collapsed" : ""} />
+                <span>FAVORITES</span>
+              </button>
+            </div>
+            {!favoritesCollapsed && <nav className="published-favorites" aria-label="Favorite pages">
               {favoritePages.map((item) => (
                 <button key={item.id} className={page?.id === item.id ? "active" : ""} onClick={() => { navigatePage(item.id); setSidebarOpen(false); }}>
                   <span>{item.icon || "✳"}</span>
                   <span>{item.title || "Untitled"}</span>
                 </button>
               ))}
-            </nav>
+            </nav>}
           </>
         )}
         <div className="published-tree-heading">PAGES</div>

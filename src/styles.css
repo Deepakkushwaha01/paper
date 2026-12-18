@@ -155,6 +155,35 @@ input:focus-visible {
 .favorites-heading svg {
   color: #c29a56;
 }
+.favorites-toggle,
+.published-favorites-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+.favorites-toggle > svg,
+.published-favorites-toggle > svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: #92938a;
+  transition: transform 140ms ease;
+}
+.favorites-toggle > svg.collapsed,
+.published-favorites-toggle > svg.collapsed {
+  transform: rotate(-90deg);
+}
 .favorite-list {
   display: grid;
   gap: 1px;
@@ -2234,6 +2263,12 @@ input:focus-visible {
   overflow: auto;
   margin: 0 0 4px;
   overscroll-behavior: contain;
+}
+.published-tree-heading.favorites-tree-heading {
+  justify-content: flex-start;
+}
+.published-favorites-toggle {
+  min-height: 20px;
 }
 .published-favorites > a,
 .published-favorites > button {
