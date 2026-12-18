@@ -3438,6 +3438,7 @@ function PublishedPage({ page: initialPage, pages: initialPages, workspaces = []
   const orderedWorkspaces = [...workspaces].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
   const selectedWorkspace = orderedWorkspaces.find((item) => item.id === selectedWorkspaceId),
     pages = selectedWorkspace?.data?.pages || initialPages,
+    favoritePages = (selectedWorkspace?.data?.favorites || []).map((id) => pages.find((item) => item.id === id)).filter(Boolean),
     page = pages.find((item) => item.id === selectedPageId) || (selectedWorkspaceId === workspaceId ? initialPage : null) || pages.find((item) => item.id === selectedWorkspace?.data?.currentId) || pages[0] || null;
   const searchIndex = useMemo(() => pages.map((item) => {
     const body = new DOMParser().parseFromString(item.html || "", "text/html").body.textContent || "";
@@ -3563,6 +3564,19 @@ function PublishedPage({ page: initialPage, pages: initialPages, workspaces = []
         >
           <X size={18} />
         </button>
+        {favoritePages.length > 0 && (
+          <>
+            <div className="published-tree-heading">FAVORITES</div>
+            <nav className="published-favorites" aria-label="Favorite pages">
+              {favoritePages.map((item) => (
+                <button key={item.id} className={page?.id === item.id ? "active" : ""} onClick={() => { navigatePage(item.id); setSidebarOpen(false); }}>
+                  <span>{item.icon || "✳"}</span>
+                  <span>{item.title || "Untitled"}</span>
+                </button>
+              ))}
+            </nav>
+          </>
+        )}
         <div className="published-tree-heading">PAGES</div>
         <label className="published-search">
           <Search size={15} aria-hidden="true" />

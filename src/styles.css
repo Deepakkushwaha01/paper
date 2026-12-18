@@ -2228,6 +2228,45 @@ input:focus-visible {
   letter-spacing: 1.15px;
   font-weight: 700;
 }
+.published-favorites {
+  flex: none;
+  max-height: 24vh;
+  overflow: auto;
+  margin: 0 0 4px;
+  overscroll-behavior: contain;
+}
+.published-favorites > a,
+.published-favorites > button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 30px;
+  gap: 8px;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #66675f;
+  font: 12px "DM Sans", sans-serif;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.published-favorites > a:hover,
+.published-favorites > button:hover,
+.published-favorites > a.active,
+.published-favorites > button.active {
+  background: #ebeae5;
+  color: #30312d;
+}
+.published-favorites > :is(a, button) > span:first-child {
+  flex: none;
+}
+.published-favorites > :is(a, button) > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .published-collapse-all {
   display: grid;
   place-items: center;
