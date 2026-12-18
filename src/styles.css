@@ -140,6 +140,11 @@ input:focus-visible {
   letter-spacing: 1.15px;
   font-weight: 700;
 }
+.section-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
 .page-tree {
   display: grid;
   gap: 1px;
@@ -2085,10 +2090,39 @@ input:focus-visible {
 }
 .published-tree-heading {
   margin: 22px 8px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   color: #a09f96;
   font-size: 9px;
   letter-spacing: 1.15px;
   font-weight: 700;
+}
+.published-collapse-all {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: -5px -6px -5px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #92938a;
+  cursor: pointer;
+}
+.published-collapse-all:hover {
+  background: #eeede8;
+  color: #5e6059;
+}
+.published-collapse-all svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .published-search {
   display: flex;

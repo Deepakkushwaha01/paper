@@ -32,9 +32,8 @@ import {
   FileSpreadsheet,
   X,
   ChevronRight,
-  ChevronUp,
+  ChevronsUp,
   Pencil,
-  PanelLeftClose,
   Trash2,
   Copy,
   Smile,
@@ -2218,13 +2217,29 @@ function App() {
         <div className="sidebar-section">
           <div className="section-heading">
             <span>PRIVATE</span>
-            <button
-              className="tiny-icon"
-              onClick={() => createPage()}
-              title="New page"
-            >
-              <Plus size={15} />
-            </button>
+            <div className="section-heading-actions">
+              <button
+                className="tiny-icon"
+                onClick={() =>
+                  setCollapsed(
+                    pages
+                      .filter((page) => pages.some((child) => child.parentId === page.id))
+                      .map((page) => page.id),
+                  )
+                }
+                title="Collapse all folders"
+                aria-label="Collapse all folders"
+              >
+                <ChevronsUp size={14} />
+              </button>
+              <button
+                className="tiny-icon"
+                onClick={() => createPage()}
+                title="New page"
+              >
+                <Plus size={15} />
+              </button>
+            </div>
           </div>
           <div className="page-tree">{tree()}</div>
           {dragId && (
