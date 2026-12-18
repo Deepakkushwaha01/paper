@@ -49,6 +49,7 @@ import {
   preservedContentClasses,
   sanitizeInlineStyle,
 } from "./content-style-policy.js";
+import { rankSearchEntries } from "./search-ranking.js";
 import brandMark from "./assets/deepak-kushwaha-mark.svg";
 import "./styles.css";
 
@@ -2137,12 +2138,14 @@ function App() {
     saveHtml();
   };
   const results = useMemo(
-    () =>
-      pages.filter((p) =>
-        (p.title + " " + p.html.replace(/<[^>]+>/g, " "))
-          .toLowerCase()
-          .includes(query.toLowerCase()),
-      ),
+    () => rankSearchEntries(
+      pages.map((page) => ({
+        page,
+        title: page.title,
+        text: page.html.replace(/<[^>]+>/g, " "),
+      })),
+      query,
+    ).map((entry) => entry.page),
     [pages, query],
   );
   const breadcrumb = current
@@ -3322,12 +3325,11 @@ function PublishedPage({ page: initialPage, pages: initialPages, workspaces = []
     page = pages.find((item) => item.id === selectedPageId) || (selectedWorkspaceId === workspaceId ? initialPage : null) || pages.find((item) => item.id === selectedWorkspace?.data?.currentId) || pages[0] || null;
   const searchIndex = useMemo(() => pages.map((item) => {
     const body = new DOMParser().parseFromString(item.html || "", "text/html").body.textContent || "";
-    return { item, text: `${item.title || "Untitled"} ${body}`.toLocaleLowerCase() };
+    return { item, title: item.title || "Untitled", text: body };
   }), [pages]);
   const searchResults = useMemo(() => {
-    const query = searchQuery.trim().toLocaleLowerCase();
-    if (!query) return [];
-    return searchIndex.filter((entry) => entry.text.includes(query)).map((entry) => entry.item);
+    if (!searchQuery.trim()) return [];
+    return rankSearchEntries(searchIndex, searchQuery).map((entry) => entry.item);
   }, [searchIndex, searchQuery]);
   useEffect(() => {
     if (!sidebarOpen) return undefined;
