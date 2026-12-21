@@ -6,8 +6,47 @@ import path from 'node:path'
 
 const projectRoot = process.cwd()
 const contentRoot = path.join(projectRoot, 'content')
+const safeName = value => (value || 'Untitled').replace(/[<>:"/\\|?*\x00-\x1F]/g, '').trim().replace(/\s+/g, '-') || 'Untitled'
+
+async function savePageFiles(workspace, previousWorkspace = {}) {
+  const pagesRoot = path.join(contentRoot, 'pages')
+  const imagesRoot = path.join(contentRoot, 'images')
+  await mkdir(pagesRoot, { recursive: true })
+  await mkdir(imagesRoot, { recursive: true })
+
+  const currentPageIds = new Set((workspace.pages || []).map(page => page.id))
+  for (const previousPage of previousWorkspace.pages || []) {
+    if (currentPageIds.has(previousPage.id) && previousPage.title === (workspace.pages || []).find(page => page.id === previousPage.id)?.title) continue
+    const previousId = String(previousPage.id || '').replace(/[^a-zA-Z0-9_-]/g, '')
+    const previousFile = `${safeName(previousPage.title)}-${previousId}.json`
+    await unlink(path.join(pagesRoot, previousFile)).catch(error => { if (error.code !== 'ENOENT') throw error })
+  }
+
+  for (const page of workspace.pages || []) {
+    let html = page.html || ''
+    const pageId = String(page.id || '').replace(/[^a-zA-Z0-9_-]/g, '') || 'page'
+    const images = [...html.matchAll(/data:image\/(png|jpe?g|gif|webp|svg\+xml);base64,([^"')\s]+)/gi)]
+    for (const [imageNumber, match] of images.entries()) {
+      const mime = match[1].toLowerCase()
+      const ext = mime === 'jpeg' ? 'jpg' : mime === 'svg+xml' ? 'svg' : mime
+      const filename = `${pageId}-${imageNumber}.${ext}`
+      await writeFile(path.join(imagesRoot, filename), Buffer.from(match[2], 'base64'))
+      html = html.replaceAll(match[0], `../images/${filename}`)
+    }
+    const file = `${safeName(page.title)}-${pageId}.json`
+    await writeFile(path.join(pagesRoot, file), JSON.stringify({ ...page, html }, null, 2))
+  }
+}
+
 async function saveWorkspace(workspace, workspaceId = '') {
   await mkdir(contentRoot, { recursive: true })
+  const safeId = String(workspaceId || workspace.workspaceId || '').replace(/[^a-zA-Z0-9_-]/g, '')
+  const previousPath = safeId
+    ? path.join(contentRoot, 'workspaces', `${safeId}.json`)
+    : path.join(contentRoot, 'workspace.json')
+  let previousWorkspace = {}
+  try { previousWorkspace = JSON.parse(await readFile(previousPath, 'utf8')) } catch (error) { if (error.code !== 'ENOENT') throw error }
+  await savePageFiles(workspace, previousWorkspace)
   if (workspaceId) {
     const workspacesRoot = path.join(contentRoot, 'workspaces')
     await mkdir(workspacesRoot, { recursive: true })
@@ -56,6 +95,7 @@ function workspaceApi() {
         const safeId = workspaceId.replace(/[^a-zA-Z0-9_-]/g, '')
         const target = safeId ? path.join(contentRoot, 'workspaces', `${safeId}.json`) : path.join(contentRoot, 'workspace.json')
         const contents = await readFile(target, 'utf8')
+        await savePageFiles(JSON.parse(contents))
         res.statusCode = 200
         res.setHeader('Content-Type', 'application/json; charset=utf-8')
         res.end(contents)

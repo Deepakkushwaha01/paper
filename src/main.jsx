@@ -797,8 +797,14 @@ function App() {
         if (!Array.isArray(listed) || !listed.length) throw new Error('No workspaces found')
         const requestedId = new URLSearchParams(window.location.search).get('workspaceId')
         const selected = listed.find((item) => item.id === requestedId)
-          || listed.find((item) => item.id === 'personal')
-          || [...listed].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0))[0]
+          || (listed.length === 1 ? listed[0] : null)
+        if (!selected) {
+          setWorkspaces({ activeId: null, workspaces: listed })
+          setModal('chooseWorkspace')
+          setRepoAvailable(true)
+          setSaved(true)
+          return
+        }
         const response = await fetch(`/api/workspace?workspaceId=${encodeURIComponent(selected.id)}`)
         if (!response.ok) throw new Error('Could not load workspace')
         const workspace = await response.json()
@@ -1014,6 +1020,7 @@ function App() {
     };
     const next = { ...data, pages: [...pages, p], currentId: p.id };
     persist(next);
+    if (parentId) setCollapsed((value) => value.filter((id) => id !== parentId));
     setMobileOpen(false);
     setTimeout(() => titleRef.current?.focus(), 30);
   };
