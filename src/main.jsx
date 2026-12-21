@@ -53,8 +53,6 @@ import { rankSearchEntries } from "./search-ranking.js";
 import brandMark from "./assets/deepak-kushwaha-mark.svg";
 import "./styles.css";
 
-const KEY = "paper-notes-v1";
-const WORKSPACES_KEY = "paper-notes-workspaces-v1";
 const AUTO_SAVE_KEY = "paper-auto-save-v1";
 const CODE_LANGUAGES = [
   "plaintext",
@@ -82,82 +80,6 @@ const CODE_LANGUAGES = [
   "php",
   "ruby",
 ];
-const initial = [
-  {
-    id: "welcome",
-    title: "Welcome to Deepak Kushwaha",
-    icon: "✳",
-    parentId: null,
-    html: "<p>A quieter place to think. Your pages live in a simple folder, and your ideas stay yours.</p><h2>Make yourself at home</h2><ul><li>Write freely with headings, lists, quotes, and more.</li><li>Add images and keep them with your notes.</li><li>Create pages inside pages to bring a little order to big ideas.</li></ul><blockquote>Good ideas deserve a little room to grow.</blockquote><p>Use the toolbar above, or type <b>/</b> to add a block.</p>",
-    updatedAt: Date.now(),
-    cover: "sage",
-  },
-  {
-    id: "ideas",
-    title: "Ideas to come back to",
-    icon: "💡",
-    parentId: null,
-    html: "<p>A little collection of things worth remembering.</p><ul><li>A weekend with no plans</li><li>Learn to make fresh pasta</li><li>Build a tiny reading nook</li></ul>",
-    updatedAt: Date.now() - 86400000,
-    cover: "",
-  },
-];
-
-const deduplicatePageTree = (data) => {
-  if (!Array.isArray(data?.pages)) return data;
-  const pages = [], idMap = new Map();
-  const normalize = (value) => String(value || "").trim().replace(/\s+/g, " ").toLocaleLowerCase();
-  for (const page of data.pages) {
-    const parentId = page.parentId ? idMap.get(page.parentId) || page.parentId : null;
-    const duplicate = pages.find((item) => item.parentId === parentId && normalize(item.title) === normalize(page.title));
-    if (duplicate) idMap.set(page.id, duplicate.id);
-    else {
-      pages.push({ ...page, parentId });
-      idMap.set(page.id, page.id);
-    }
-  }
-  return {
-    ...data,
-    pages,
-    currentId: idMap.get(data.currentId) || data.currentId,
-    favorites: (data.favorites || []).map((id) => idMap.get(id) || id),
-  };
-};
-const readState = () => {
-  try {
-    const v = JSON.parse(localStorage.getItem(KEY));
-    return Array.isArray(v?.pages)
-      ? deduplicatePageTree(v)
-      : { pages: initial, currentId: "welcome", favorites: [] };
-  } catch {
-    return { pages: initial, currentId: "welcome", favorites: [] };
-  }
-};
-const readWorkspaces = () => {
-  try {
-    const saved = JSON.parse(localStorage.getItem(WORKSPACES_KEY));
-    if (Array.isArray(saved?.workspaces) && saved.workspaces.length) {
-      const storedActiveId = saved.activeId || saved.lastActiveWorkspaceId;
-      const activeId = saved.workspaces.some((item) => item.id === storedActiveId)
-        ? storedActiveId
-        : saved.workspaces.length === 1 ? saved.workspaces[0].id : null;
-      return {
-        ...saved,
-        activeId,
-        workspaces: saved.workspaces.map((item, index) => ({
-          ...item,
-          createdAt: Number.isFinite(Number(item.createdAt)) ? Number(item.createdAt) : index,
-          data: deduplicatePageTree(item.data),
-        })),
-      };
-    }
-  } catch {}
-  const legacy = readState();
-  return {
-    activeId: legacy.workspaceId || "personal",
-    workspaces: [{ id: legacy.workspaceId || "personal", name: legacy.workspaceName || "Deepak Kushwaha", description: "Personal workspace", createdAt: 0, data: legacy }],
-  };
-};
 const uid = () => crypto.randomUUID?.() || Math.random().toString(36).slice(2);
 const esc = (s = "") =>
   s
@@ -667,16 +589,12 @@ function download(name, data, type = "text/plain") {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 function App() {
-  const [workspaces, setWorkspaces] = useState(readWorkspaces);
-  const [activeWorkspaceId, setActiveWorkspaceId] = useState(() => {
-    const saved = readWorkspaces();
-    const requestedId = new URLSearchParams(window.location.search).get("workspaceId");
-    return saved.workspaces.some((item) => item.id === requestedId) ? requestedId : saved.activeId;
-  });
+  const [workspaces, setWorkspaces] = useState({ workspaces: [] });
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState(null);
   const [workspaceReady, setWorkspaceReady] = useState(false);
   const activeWorkspace = workspaces.workspaces.find((item) => item.id === activeWorkspaceId);
   const orderedWorkspaces = [...workspaces.workspaces].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
-  const [data, setData] = useState(() => activeWorkspace?.data || readState());
+  const [data, setData] = useState({ pages: [], currentId: null, favorites: [] });
   const { pages, currentId, favorites = [] } = data;
   const [query, setQuery] = useState(""),
     [searchOpen, setSearchOpen] = useState(false),
@@ -737,6 +655,7 @@ function App() {
         ...next,
         workspaceId: targetWorkspace?.id || selectedWorkspaceId,
         workspaceName: targetWorkspace?.name || "Workspace",
+        workspaceDescription: targetWorkspace?.description || "Workspace",
         workspaceCreatedAt: targetWorkspace?.createdAt ?? 0,
         activeWorkspaceId: selectedWorkspaceId,
       }),
@@ -744,11 +663,12 @@ function App() {
     if (!response.ok) throw new Error("Could not save to this repository");
   };
   const persist = (next) => {
+    const shouldSave = next.pages !== data.pages || next.favorites !== data.favorites;
     const saveVersion = ++saveVersionRef.current;
     userEditedRef.current = true;
     setData(next);
     setWorkspaces((previous) => {
-      const updated = {
+      return {
         ...previous,
         activeId: activeWorkspaceId,
         lastActiveWorkspaceId: activeWorkspaceId,
@@ -756,18 +676,10 @@ function App() {
           item.id === activeWorkspaceId ? { ...item, data: next } : item,
         ),
       };
-      try { localStorage.setItem(WORKSPACES_KEY, JSON.stringify(updated)); } catch {}
-      return updated;
     });
+    if (!shouldSave) return;
     setSaved(false);
     if (!autoSave) return;
-    try {
-      localStorage.setItem(KEY, JSON.stringify(next));
-    } catch {
-      setToast(
-        "Browser storage is full; repository save will still be attempted",
-      );
-    }
     clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(async () => {
       try {
@@ -791,8 +703,9 @@ function App() {
     clearTimeout(contentSaveTimer.current);
     clearTimeout(saveTimer.current);
     const saveVersion = ++saveVersionRef.current;
+    const editorChanged = Boolean(current && editorRef.current && editorRef.current.innerHTML !== current.html);
     const next =
-      current && editorRef.current
+      editorChanged
         ? {
             ...data,
             pages: pages.map((page) =>
@@ -806,6 +719,11 @@ function App() {
             ),
           }
         : data;
+    if (!editorChanged && JSON.stringify(next) === JSON.stringify(data)) {
+      setSaved(true);
+      if (notify) setToast("Everything is up to date");
+      return;
+    }
     userEditedRef.current = true;
     setData(next);
     const updatedWorkspaces = {
@@ -819,15 +737,6 @@ function App() {
     setWorkspaces(updatedWorkspaces);
     setSaved(false);
     try {
-      localStorage.setItem(KEY, JSON.stringify(next));
-      localStorage.setItem(WORKSPACES_KEY, JSON.stringify(updatedWorkspaces));
-    } catch {
-      if (notify)
-        setToast(
-          "Browser storage is full; repository save will still be attempted",
-        );
-    }
-    try {
       await saveRepository(next);
       if (saveVersion === saveVersionRef.current) {
         setRepoAvailable(true);
@@ -837,9 +746,9 @@ function App() {
     } catch {
       if (saveVersion === saveVersionRef.current) {
         setRepoAvailable(false);
-        setSaved(true);
+        setSaved(false);
         if (notify)
-          setToast("Saved in this browser, but repository save is offline");
+          setToast("Could not save to this repo. Start the app with npm run dev.");
       }
     }
   };
@@ -880,57 +789,42 @@ function App() {
   useEffect(() => {
     if (bootRef.current) return;
     bootRef.current = true;
-    fetch(`/api/workspace?workspaceId=${encodeURIComponent(activeWorkspaceId)}`)
-      .then(async (response) => {
-        setRepoAvailable(response.ok);
-        if (response.ok) {
-          const workspace = await response.json();
-          if (Array.isArray(workspace.pages)) {
-            const requestedPageId = new URLSearchParams(window.location.search).get("pageId");
-            const next = {
-              ...workspace,
-              currentId: workspace.pages.some((page) => page.id === requestedPageId)
-                ? requestedPageId
-                : workspace.pages.some(
-                    (page) => page.id === workspace.currentId,
-                  )
-                  ? workspace.currentId
-                  : workspace.pages[0]?.id || null,
-            };
-            setData(next);
-            setWorkspaces((previous) => {
-              const updated = {
-                ...previous,
-                activeId: activeWorkspaceId,
-                lastActiveWorkspaceId: activeWorkspaceId,
-                workspaces: previous.workspaces.map((item) => item.id === activeWorkspaceId ? { ...item, data: next } : item),
-              };
-              try { localStorage.setItem(WORKSPACES_KEY, JSON.stringify(updated)); } catch {}
-              return updated;
-            });
-            try {
-              localStorage.setItem(KEY, JSON.stringify(next));
-            } catch {}
-            setSaved(true);
-            setTimeout(() => {
-              const page = next.pages.find(
-                (item) => item.id === next.currentId,
-              );
-              if (page && editorRef.current) {
-                editorRef.current.innerHTML = page.html || "";
-                normalizeGeminiTimelines(editorRef.current);
-                if (editorRef.current.innerHTML !== (page.html || ""))
-                  updateEditorHtmlRef.current?.(
-                    page.id,
-                    editorRef.current.innerHTML,
-                  );
-              }
-            }, 0);
-          }
+    const load = async () => {
+      try {
+        const listResponse = await fetch('/api/workspaces')
+        if (!listResponse.ok) throw new Error('Could not list workspaces')
+        const listed = await listResponse.json()
+        if (!Array.isArray(listed) || !listed.length) throw new Error('No workspaces found')
+        const requestedId = new URLSearchParams(window.location.search).get('workspaceId')
+        const selected = listed.find((item) => item.id === requestedId)
+          || listed.find((item) => item.id === 'personal')
+          || [...listed].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0))[0]
+        const response = await fetch(`/api/workspace?workspaceId=${encodeURIComponent(selected.id)}`)
+        if (!response.ok) throw new Error('Could not load workspace')
+        const workspace = await response.json()
+        if (!Array.isArray(workspace.pages)) throw new Error('Invalid workspace data')
+        const requestedPageId = new URLSearchParams(window.location.search).get('pageId')
+        const next = {
+          ...workspace,
+          currentId: workspace.pages.some((page) => page.id === requestedPageId)
+            ? requestedPageId
+            : workspace.pages.some((page) => page.id === workspace.currentId)
+              ? workspace.currentId
+              : workspace.pages[0]?.id || null,
         }
-      })
-      .catch(() => setRepoAvailable(false))
-      .finally(() => setWorkspaceReady(true));
+        setWorkspaces({ activeId: selected.id, workspaces: listed.map((item) => item.id === selected.id ? { ...item, data: next } : item) })
+        setActiveWorkspaceId(selected.id)
+        setData(next)
+        setRepoAvailable(true)
+        setSaved(true)
+      } catch {
+        setRepoAvailable(false)
+        setToast('Could not load workspace data. Start the app with npm run dev.')
+      } finally {
+        setWorkspaceReady(true)
+      }
+    }
+    void load()
   }, []);
   useEffect(() => {
     if (
@@ -1160,59 +1054,63 @@ function App() {
       const updated = { ...workspaces, activeId: workspace.id, lastActiveWorkspaceId: workspace.id };
       setWorkspaces(updated);
       setActiveWorkspaceId(workspace.id);
-      setData(workspace.data);
-      setSaved(true);
       setModal("");
-      try {
-        localStorage.setItem(WORKSPACES_KEY, JSON.stringify(updated));
-        localStorage.setItem(KEY, JSON.stringify(workspace.data));
-      } catch {}
-      saveRepository(workspace.data, workspace, workspace.id).catch(() => setRepoAvailable(false));
+      const response = await fetch(`/api/workspace?workspaceId=${encodeURIComponent(workspace.id)}`);
+      if (!response.ok) { setRepoAvailable(false); return; }
+      const next = await response.json();
+      setData(next);
+      setWorkspaces({ ...updated, workspaces: updated.workspaces.map((item) => item.id === workspace.id ? { ...item, data: next } : item) });
+      setSaved(true);
       return;
     }
-    const oldData = current && editorRef.current ? {
+    const editorHtml = current && editorRef.current ? editorRef.current.innerHTML : null;
+    const currentPageChanged = Boolean(current && editorHtml !== current.html);
+    const oldData = currentPageChanged ? {
       ...data,
-      pages: pages.map((page) => page.id === current.id ? { ...page, html: editorRef.current.innerHTML, updatedAt: Date.now() } : page),
+      pages: pages.map((page) => page.id === current.id ? { ...page, html: editorHtml, updatedAt: Date.now() } : page),
     } : data;
-    const updated = {
-      ...workspaces,
-      activeId: workspace.id,
-      lastActiveWorkspaceId: workspace.id,
-      workspaces: workspaces.workspaces.map((item) => item.id === activeWorkspaceId ? { ...item, data: oldData } : item),
-    };
-    setWorkspaces(updated);
-    setActiveWorkspaceId(workspace.id);
-    setData(workspace.data);
-    userEditedRef.current = true;
-    setSaved(true);
-    setWorkspaceMenuOpen(false);
-    setMobileOpen(false);
     try {
-      localStorage.setItem(WORKSPACES_KEY, JSON.stringify(updated));
-      localStorage.setItem(KEY, JSON.stringify(workspace.data));
-    } catch {}
-    try {
-      await saveRepository(oldData, activeWorkspace, workspace.id);
-      await saveRepository(workspace.data, workspace, workspace.id);
+      clearTimeout(saveTimer.current);
+      if (!saved || currentPageChanged || JSON.stringify(oldData) !== JSON.stringify(data))
+        await saveRepository(oldData, activeWorkspace, activeWorkspaceId);
+      const response = await fetch(`/api/workspace?workspaceId=${encodeURIComponent(workspace.id)}`);
+      if (!response.ok) throw new Error('Could not load workspace');
+      const next = await response.json();
+      const updated = {
+        ...workspaces,
+        activeId: workspace.id,
+        workspaces: workspaces.workspaces.map((item) => item.id === activeWorkspaceId ? { ...item, data: oldData } : item).map((item) => item.id === workspace.id ? { ...item, data: next } : item),
+      };
+      setWorkspaces(updated);
+      setActiveWorkspaceId(workspace.id);
+      setData(next);
+      setSaved(true);
+      setWorkspaceMenuOpen(false);
+      setMobileOpen(false);
+      const url = new URL(window.location.href);
+      url.searchParams.set('workspaceId', workspace.id);
+      window.history.replaceState(null, '', url);
       setRepoAvailable(true);
+      setTimeout(() => {
+        const nextPage = next.pages.find((page) => page.id === next.currentId);
+        if (nextPage && editorRef.current) editorRef.current.innerHTML = nextPage.html || "";
+      }, 0);
     } catch { setRepoAvailable(false); }
-    setTimeout(() => {
-      const nextPage = workspace.data.pages.find((page) => page.id === workspace.data.currentId);
-      if (nextPage && editorRef.current) editorRef.current.innerHTML = nextPage.html || "";
-    }, 0);
   };
   const renameWorkspace = async (workspace) => {
     const name = window.prompt("Rename workspace", workspace.name)?.trim();
     if (!name || name === workspace.name) return;
-    const renamed = { ...workspace, name };
-    const updated = { ...workspaces, workspaces: workspaces.workspaces.map((item) => item.id === workspace.id ? renamed : item) };
-    setWorkspaces(updated);
-    try { localStorage.setItem(WORKSPACES_KEY, JSON.stringify(updated)); } catch {}
-    setWorkspaceMenuOpen(false);
     try {
-      await saveRepository(renamed.data, renamed, activeWorkspaceId);
+      const response = await fetch(`/api/workspace?workspaceId=${encodeURIComponent(workspace.id)}`);
+      if (!response.ok) throw new Error('Could not load workspace');
+      const data = await response.json();
+      const renamed = { ...workspace, name, data };
+      await saveRepository(data, renamed, activeWorkspaceId);
+      const updated = { ...workspaces, workspaces: workspaces.workspaces.map((item) => item.id === workspace.id ? { ...renamed, data: item.id === activeWorkspaceId ? data : undefined } : item) };
+      setWorkspaces(updated);
+      setWorkspaceMenuOpen(false);
       setRepoAvailable(true);
-    } catch { setRepoAvailable(false); }
+    } catch { setRepoAvailable(false); setToast('Could not rename workspace in this repo.'); }
   };
   const deleteWorkspace = async (workspace) => {
     if (workspaces.workspaces.length < 2) {
@@ -1222,25 +1120,27 @@ function App() {
     if (!window.confirm(`Delete “${workspace.name}” and all its pages? This cannot be undone.`)) return;
     const remaining = workspaces.workspaces.filter((item) => item.id !== workspace.id);
     const switchToNext = workspace.id === activeWorkspaceId || !activeWorkspaceId;
-    const nextActive = switchToNext
+    let nextActive = switchToNext
       ? [...remaining].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0))[0]
       : activeWorkspace;
-    const updated = { ...workspaces, activeId: nextActive.id, lastActiveWorkspaceId: nextActive.id, workspaces: remaining };
-    setWorkspaces(updated);
-    setWorkspaceMenuOpen(false);
-    if (switchToNext) {
-      setActiveWorkspaceId(nextActive.id);
-      setData(nextActive.data);
-      try { localStorage.setItem(KEY, JSON.stringify(nextActive.data)); } catch {}
-    }
-    try { localStorage.setItem(WORKSPACES_KEY, JSON.stringify(updated)); } catch {}
     try {
+      if (switchToNext) {
+        const nextResponse = await fetch(`/api/workspace?workspaceId=${encodeURIComponent(nextActive.id)}`);
+        if (!nextResponse.ok) throw new Error('Could not load workspace');
+        nextActive = { ...nextActive, data: await nextResponse.json() };
+      }
       const response = await fetch(`/api/workspace?workspaceId=${encodeURIComponent(workspace.id)}`, { method: "DELETE" });
       if (!response.ok) throw new Error("Delete failed");
-      if (switchToNext) await saveRepository(nextActive.data, nextActive, nextActive.id);
+      const updated = { activeId: switchToNext ? nextActive.id : activeWorkspaceId, workspaces: remaining.map((item) => item.id === nextActive.id ? nextActive : item) };
+      setWorkspaces(updated);
+      setWorkspaceMenuOpen(false);
+      if (switchToNext) {
+        setActiveWorkspaceId(nextActive.id);
+        setData(nextActive.data);
+      }
       setRepoAvailable(true);
       setToast(`Deleted ${workspace.name}`);
-    } catch { setRepoAvailable(false); setToast("Workspace removed here, but repository cleanup failed"); }
+    } catch { setRepoAvailable(false); setToast("Could not delete workspace from this repo."); }
   };
   const createWorkspace = () => {
     const name = window.prompt("Workspace name", "Blog");
@@ -1263,11 +1163,7 @@ function App() {
     userEditedRef.current = true;
     setSaved(true);
     setWorkspaceMenuOpen(false);
-    try {
-      localStorage.setItem(WORKSPACES_KEY, JSON.stringify(updated));
-      localStorage.setItem(KEY, JSON.stringify(workspace.data));
-    } catch {}
-    saveRepository(workspace.data, workspace, workspace.id).catch(() => setRepoAvailable(false));
+    saveRepository(workspace.data, workspace, workspace.id).then(() => setRepoAvailable(true)).catch(() => setRepoAvailable(false));
   };
   const getDescendants = (id) => {
     const found = new Set([id]);

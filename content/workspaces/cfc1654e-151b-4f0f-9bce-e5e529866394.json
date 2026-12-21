@@ -2384,12 +2384,22 @@
       "parentId": null,
       "icon": "📄",
       "cover": ""
+    },
+    {
+      "id": "09fffc1a-c4c2-44c9-8cd5-f2c06b5a6d65",
+      "title": "Cold Mail - 4 year",
+      "icon": "✳",
+      "parentId": "04cbd75d-730f-49a6-ad27-6b12c7c81f41",
+      "html": "<p></p><p>&nbsp;Application for .NET Backend / Full-Stack Developer Role (Immediate Joiner | 4 Years Experience)</p><p><br></p><p><br></p><p>Hi <span style=\"color:rgb(72, 73, 67);font-family:&quot;DM Sans&quot;, sans-serif;font-size:14px;font-style:normal;font-weight:400;letter-spacing:normal;text-align:start;text-transform:none;word-spacing:0px;white-space:normal;background-color:rgb(255, 255, 255)\">Hiring Team</span>,</p><p>I hope you are doing well. <span style=\"color:rgb(72, 73, 67);font-family:&quot;DM Sans&quot;, sans-serif;font-size:14px;font-style:normal;font-weight:400;letter-spacing:normal;text-align:start;text-transform:none;word-spacing:0px;white-space:normal;background-color:rgb(255, 255, 255)\">I am writing to apply for the .NET Developer position</span>.</p><p>I have 4 years of experience building scalable backend and distributed applications using .NET 8, C#, ASP.NET Core Microservices, Entity Framework Core, SQL Server, PostgreSQL, Redis, RabbitMQ, and Azure Functions, along with frontend experience in React.js and Next.js. In my recent work, I have refactored LINQ queries and REST APIs to reduce database round trips by 35%, implemented NUnit unit and integration tests, and built security controls to prevent unauthorized access.</p><p>I am currently upskilling in Kubernetes, Jenkins, and AI/AI agents, and I am available to join immediately.</p><p>I have attached my resume for your review. If my profile matches any open roles in your team, I would be happy to connect for a quick conversation.</p><p>Best regards,\n<br>Deepak Kushwaha&nbsp;</p><p></p><p style=\"border:0px solid;margin:0px 0px 12px;padding:0px;color:rgb(72, 73, 67);font-family:&quot;DM Sans&quot;, sans-serif;font-size:14px;font-style:normal;font-weight:400;letter-spacing:normal;text-align:start;text-transform:none;word-spacing:0px;white-space:normal;background-color:rgb(255, 255, 255)\">9582083811</p><p style=\"border:0px solid;margin:0px 0px 12px;padding:0px;color:rgb(72, 73, 67);font-family:&quot;DM Sans&quot;, sans-serif;font-size:14px;font-style:normal;font-weight:400;letter-spacing:normal;text-align:start;text-transform:none;word-spacing:0px;white-space:normal;background-color:rgb(255, 255, 255)\"><a href=\"mailto:deepakkushwaha95820@gmail.com\" style=\"border:0px solid;margin:0px;padding:0px;color:rgb(111, 132, 103);text-decoration:inherit\">deepakkushwaha95820@gmail.com</a></p><br><p></p><br><p></p>",
+      "updatedAt": 1797830742935,
+      "cover": ""
     }
   ],
-  "currentId": "700ecebc-5969-49ef-af9e-a861fc71473a",
+  "currentId": "09fffc1a-c4c2-44c9-8cd5-f2c06b5a6d65",
   "favorites": [],
   "workspaceId": "cfc1654e-151b-4f0f-9bce-e5e529866394",
   "workspaceName": "Backlog",
   "workspaceCreatedAt": 1,
-  "activeWorkspaceId": "personal"
+  "activeWorkspaceId": "cfc1654e-151b-4f0f-9bce-e5e529866394",
+  "workspaceDescription": "Workspace"
 }
