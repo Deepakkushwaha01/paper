@@ -3329,6 +3329,14 @@ function PublishedPage({ page: initialPage, pages: initialPages, workspaces = []
   const publishedWorkspaceKey = "notion-style-editor-published-workspace";
   const [copied, setCopied] = useState(false),
     [sidebarOpen, setSidebarOpen] = useState(false),
+    [publishedSidebarWidth, setPublishedSidebarWidth] = useState(() => {
+      try {
+        const width = Number(localStorage.getItem("paper-published-sidebar-width"));
+        return width >= 180 && width <= 420 ? width : 238;
+      } catch {
+        return 238;
+      }
+    }),
     [collapsed, setCollapsed] = useState([]),
     [favoritesCollapsed, setFavoritesCollapsed] = useState(false),
     [searchQuery, setSearchQuery] = useState(""),
@@ -3364,6 +3372,11 @@ function PublishedPage({ page: initialPage, pages: initialPages, workspaces = []
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [sidebarOpen]);
+  useEffect(() => {
+    try {
+      localStorage.setItem("paper-published-sidebar-width", String(publishedSidebarWidth));
+    } catch {}
+  }, [publishedSidebarWidth]);
   const breadcrumbs = [];
   if (page) {
     let node = page,
@@ -3459,7 +3472,7 @@ function PublishedPage({ page: initialPage, pages: initialPages, workspaces = []
           onClick={() => setSidebarOpen(false)}
         />
       )}
-      <aside className={`published-sidebar ${sidebarOpen ? "open" : ""}`}>
+      <aside className={`published-sidebar ${sidebarOpen ? "open" : ""}`} style={{ "--published-sidebar-width": `${publishedSidebarWidth}px` }}>
         <a className="published-sidebar-brand" href="/publish">
           <img src={brandMark} alt="" />
           <span>Deepak Kushwaha</span>
@@ -3512,6 +3525,21 @@ function PublishedPage({ page: initialPage, pages: initialPages, workspaces = []
             )) : <p>No matching pages</p>}
           </nav>
         ) : <nav className="published-tree">{tree()}</nav>}
+        <div
+          className="published-sidebar-resize"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize pages sidebar"
+          onPointerDown={(event) => {
+            if (window.innerWidth <= 1100) return;
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerMove={(event) => {
+            if (window.innerWidth > 1100 && event.buttons) {
+              setPublishedSidebarWidth(Math.min(420, Math.max(180, event.clientX)));
+            }
+          }}
+        />
       </aside>
       <main className="published-shell">
         <header className="published-topbar">
