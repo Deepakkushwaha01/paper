@@ -2237,6 +2237,7 @@ input:focus-visible {
   cursor: col-resize;
   touch-action: none;
   user-select: none;
+  background: linear-gradient(90deg, transparent 5px, #78866f45 5px, #78866f45 7px, transparent 7px);
 }
 .published-sidebar-resize:hover,
 .published-sidebar-resize:active {
