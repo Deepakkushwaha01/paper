@@ -2096,7 +2096,7 @@ function App() {
   const openPublish = async () => {
     if (!current) return;
     await saveChanges({ notify: false });
-    window.location.assign(`/publish/${encodeURIComponent(current.id)}`);
+    window.location.assign(`/publish/${encodeURIComponent(current.id)}?workspaceId=${encodeURIComponent(activeWorkspaceId || "")}`);
   };
 
   if (isPublishRoute) return <PublishedPage page={publishPage} pages={pages} workspaces={workspaces.workspaces} workspaceId={activeWorkspaceId} routePageId={publishMatch?.[1] ? decodeURIComponent(publishMatch[1]) : null} />;
