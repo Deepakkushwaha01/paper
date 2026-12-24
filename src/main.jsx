@@ -3532,10 +3532,11 @@ function PublishedPage({ page: initialPage, pages: initialPages, workspaces = []
           aria-label="Resize pages sidebar"
           onPointerDown={(event) => {
             if (window.innerWidth <= 1100) return;
+            event.preventDefault();
             event.currentTarget.setPointerCapture(event.pointerId);
           }}
           onPointerMove={(event) => {
-            if (window.innerWidth > 1100 && event.buttons) {
+            if (window.innerWidth > 1100 && event.currentTarget.hasPointerCapture(event.pointerId)) {
               setPublishedSidebarWidth(Math.min(420, Math.max(180, event.clientX)));
             }
           }}

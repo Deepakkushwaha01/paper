@@ -2231,15 +2231,16 @@ input:focus-visible {
   position: absolute;
   z-index: 7;
   top: 0;
-  right: -3px;
-  width: 6px;
+  right: -6px;
+  width: 12px;
   height: 100%;
   cursor: col-resize;
   touch-action: none;
+  user-select: none;
 }
 .published-sidebar-resize:hover,
 .published-sidebar-resize:active {
-  background: #78866f55;
+  background: linear-gradient(90deg, transparent 5px, #78866f88 5px, #78866f88 7px, transparent 7px);
 }
 .published-sidebar-brand {
   height: 34px;
