@@ -15,7 +15,9 @@ const storedWorkspaces = await Promise.all(workspaceFiles.filter(name => name.en
   return { id: data.workspaceId || name.replace(/\.json$/i, ''), name: data.workspaceName || name.replace(/\.json$/i, ''), data }
 }))
 const allWorkspaces = new Map()
-for (const [index, item] of [...storedWorkspaces, { id: currentWorkspace.workspaceId || 'personal', name: currentWorkspace.workspaceName || 'Personal workspace', data: currentWorkspace }].entries()) {
+// workspace.json is the legacy single-workspace snapshot. Prefer the newer
+// per-workspace file when both contain the same workspace ID.
+for (const [index, item] of [{ id: currentWorkspace.workspaceId || 'personal', name: currentWorkspace.workspaceName || 'Personal workspace', data: currentWorkspace }, ...storedWorkspaces].entries()) {
   const createdAt = Number.isFinite(Number(item.data.workspaceCreatedAt)) && item.data.workspaceCreatedAt !== undefined
     ? Number(item.data.workspaceCreatedAt)
     : item.id === 'personal' ? 0 : index + 1
