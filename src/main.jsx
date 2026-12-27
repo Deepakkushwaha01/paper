@@ -601,6 +601,8 @@ function App() {
     [modal, setModal] = useState(""),
     [toast, setToast] = useState(""),
     [publishing, setPublishing] = useState(false),
+    [publishProgress, setPublishProgress] = useState(0),
+    [publishPhase, setPublishPhase] = useState(""),
     [mobileOpen, setMobileOpen] = useState(false),
     [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false),
     [sidebarWidth, setSidebarWidth] = useState(() => Number(localStorage.getItem("paper-sidebar-width")) || 248),
@@ -2112,13 +2114,18 @@ function App() {
     if (!current) return;
     if (publishing) return;
     setPublishing(true);
+    setPublishProgress(1);
+    setPublishPhase("Saving changes");
     try {
       const savedCurrent = await saveChanges({ notify: false });
       if (!savedCurrent) throw new Error("Could not save changes before publishing.");
+      setPublishProgress(3);
+      setPublishPhase("Committing and pushing workspace");
       const response = await fetch("/api/publish", { method: "POST" });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "Could not start publishing.");
       if (result.unchanged) {
+        setPublishProgress(100);
         setToast("GitHub Pages is already up to date");
         return;
       }
@@ -2126,6 +2133,8 @@ function App() {
         const statusResponse = await fetch(`/api/publish/status?sha=${encodeURIComponent(result.sha)}`);
         const status = await statusResponse.json().catch(() => ({}));
         if (!statusResponse.ok) throw new Error(status.error || "Could not check deployment status.");
+        setPublishProgress(status.progress ?? 5);
+        setPublishPhase(status.phase || "Publishing to GitHub Pages");
         if (status.state === "success") {
           setToast("Published to GitHub Pages");
           return;
@@ -2418,14 +2427,19 @@ function App() {
             {current && (
               <button
                 className="publish-button"
-                title="Publish"
-                aria-label="Publish"
                 onClick={openPublish}
                 disabled={publishing}
                 aria-busy={publishing}
+                title={publishing ? `${publishPhase} · ${publishProgress}%` : "Publish to GitHub Pages"}
+                aria-label={publishing ? `Publishing to GitHub Pages: ${publishPhase}, ${publishProgress}%` : "Publish to GitHub Pages"}
               >
-                {publishing ? <span className="publish-spinner" aria-hidden="true" /> : <Link2 size={13} />}
-                {publishing ? "Publishing…" : "Publish"}
+                {publishing ? (
+                  <span className="publish-progress-circle" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><circle className="publish-progress-track" cx="12" cy="12" r="9.5" pathLength="100" /><circle className="publish-progress-value" cx="12" cy="12" r="9.5" pathLength="100" strokeDasharray={`${publishProgress} 100`} /></svg>
+                    <span>{publishProgress}%</span>
+                  </span>
+                ) : <Link2 size={13} />}
+                {publishing ? "Deploying" : "Publish"}
               </button>
             )}
             <button

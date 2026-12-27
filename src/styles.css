@@ -1535,16 +1535,40 @@ input:focus-visible {
   cursor: wait;
   opacity: 0.82;
 }
-.publish-spinner {
-  width: 12px;
-  height: 12px;
-  border: 1.5px solid #a7b19d;
-  border-top-color: #5e7054;
-  border-radius: 50%;
-  animation: publish-spin 0.7s linear infinite;
+.publish-progress-circle {
+  position: relative;
+  width: 21px;
+  height: 21px;
+  flex: none;
+  display: grid;
+  place-items: center;
 }
-@keyframes publish-spin {
-  to { transform: rotate(360deg); }
+.publish-progress-circle svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.publish-progress-circle circle {
+  fill: none;
+  stroke-width: 2.3;
+}
+.publish-progress-track {
+  stroke: #dfe4da;
+}
+.publish-progress-value {
+  stroke: #617756;
+  stroke-linecap: round;
+  transition: stroke-dasharray 0.25s ease;
+}
+.publish-progress-circle > span {
+  position: relative;
+  font-size: 6px;
+  line-height: 1;
+  letter-spacing: -0.2px;
+  font-weight: 700;
+  color: #4e6044;
 }
 .published-shell {
   min-height: 100vh;

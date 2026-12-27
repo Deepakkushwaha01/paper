@@ -154,11 +154,24 @@ function workspaceApi() {
         if (!response.ok) return sendJson(502, { error: `Could not read GitHub Actions status (${response.status}).` })
         const body = await response.json()
         const run = body.workflow_runs?.find(item => item.head_sha?.toLowerCase() === sha.toLowerCase())
-        if (!run) return sendJson(200, { state: 'queued' })
-        const state = run.status !== 'completed'
-          ? run.status === 'queued' ? 'queued' : 'running'
-          : run.conclusion === 'success' ? 'success' : 'failure'
-        sendJson(200, { state, url: run.html_url, conclusion: run.conclusion })
+        if (!run) return sendJson(200, { state: 'queued', progress: 2, phase: 'Waiting for GitHub runner' })
+        if (run.status === 'queued') return sendJson(200, { state: 'queued', progress: 2, phase: 'Waiting for GitHub runner', url: run.html_url })
+        if (run.status === 'completed') {
+          const success = run.conclusion === 'success'
+          return sendJson(200, { state: success ? 'success' : 'failure', progress: success ? 100 : 95, phase: success ? 'Deployment complete' : 'Deployment failed', url: run.html_url, conclusion: run.conclusion })
+        }
+        const jobsResponse = await fetch(`https://api.github.com/repos/${owner}/${repo}/actions/runs/${run.id}/jobs?per_page=100`, {
+          headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'paper-workspace-publisher' },
+        })
+        if (!jobsResponse.ok) return sendJson(502, { error: `Could not read GitHub Actions step status (${jobsResponse.status}).` })
+        const jobsBody = await jobsResponse.json()
+        const trackedSteps = ['Check out repository', 'Set up Node.js', 'Install dependencies', 'Build read-only published pages', 'Upload Pages artifact', 'Deploy to GitHub Pages']
+        const steps = (jobsBody.jobs || []).flatMap(job => job.steps || []).filter(step => trackedSteps.includes(step.name))
+        const done = steps.filter(step => step.status === 'completed').length
+        const active = steps.find(step => step.status === 'in_progress')
+        const progress = Math.min(95, Math.max(5, Math.round(5 + (done + (active ? 0.5 : 0)) / trackedSteps.length * 90)))
+        const activeJob = (jobsBody.jobs || []).find(job => job.status === 'in_progress')
+        sendJson(200, { state: 'running', progress, phase: active?.name || activeJob?.name || 'Publishing to GitHub Pages', url: run.html_url })
       } catch (error) {
         sendJson(502, { error: error.message || 'Could not read GitHub Actions status.' })
       }
