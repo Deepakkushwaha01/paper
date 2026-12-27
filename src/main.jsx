@@ -600,6 +600,7 @@ function App() {
     [searchOpen, setSearchOpen] = useState(false),
     [modal, setModal] = useState(""),
     [toast, setToast] = useState(""),
+    [publishing, setPublishing] = useState(false),
     [mobileOpen, setMobileOpen] = useState(false),
     [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false),
     [sidebarWidth, setSidebarWidth] = useState(() => Number(localStorage.getItem("paper-sidebar-width")) || 248),
@@ -720,9 +721,21 @@ function App() {
           }
         : data;
     if (!editorChanged && JSON.stringify(next) === JSON.stringify(data)) {
+      if (!saved || !repoAvailable) {
+        try {
+          await saveRepository(next);
+          setRepoAvailable(true);
+          setSaved(true);
+        } catch {
+          setRepoAvailable(false);
+          setSaved(false);
+          if (notify) setToast("Could not save to this repo. Start the app with npm run dev.");
+          return false;
+        }
+      }
       setSaved(true);
       if (notify) setToast("Everything is up to date");
-      return;
+      return true;
     }
     userEditedRef.current = true;
     setData(next);
@@ -743,6 +756,7 @@ function App() {
         setSaved(true);
         if (notify) setToast("Changes saved");
       }
+      return true;
     } catch {
       if (saveVersion === saveVersionRef.current) {
         setRepoAvailable(false);
@@ -750,6 +764,7 @@ function App() {
         if (notify)
           setToast("Could not save to this repo. Start the app with npm run dev.");
       }
+      return false;
     }
   };
   const setAutoSaveMode = (enabled) => {
@@ -2095,8 +2110,35 @@ function App() {
     : [];
   const openPublish = async () => {
     if (!current) return;
-    await saveChanges({ notify: false });
-    window.location.assign(`/publish/${encodeURIComponent(current.id)}?workspaceId=${encodeURIComponent(activeWorkspaceId || "")}`);
+    if (publishing) return;
+    setPublishing(true);
+    try {
+      const savedCurrent = await saveChanges({ notify: false });
+      if (!savedCurrent) throw new Error("Could not save changes before publishing.");
+      const response = await fetch("/api/publish", { method: "POST" });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Could not start publishing.");
+      if (result.unchanged) {
+        setToast("GitHub Pages is already up to date");
+        return;
+      }
+      for (let attempt = 0; attempt < 60; attempt += 1) {
+        const statusResponse = await fetch(`/api/publish/status?sha=${encodeURIComponent(result.sha)}`);
+        const status = await statusResponse.json().catch(() => ({}));
+        if (!statusResponse.ok) throw new Error(status.error || "Could not check deployment status.");
+        if (status.state === "success") {
+          setToast("Published to GitHub Pages");
+          return;
+        }
+        if (status.state === "failure") throw new Error("GitHub Pages deployment failed. Check the Actions run.");
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+      }
+      setToast("Publish is still running in GitHub Actions");
+    } catch (error) {
+      setToast(error.message || "Could not publish to GitHub Pages.");
+    } finally {
+      setPublishing(false);
+    }
   };
 
   if (isPublishRoute) return <PublishedPage page={publishPage} pages={pages} workspaces={workspaces.workspaces} workspaceId={activeWorkspaceId} routePageId={publishMatch?.[1] ? decodeURIComponent(publishMatch[1]) : null} />;
@@ -2379,9 +2421,11 @@ function App() {
                 title="Publish"
                 aria-label="Publish"
                 onClick={openPublish}
+                disabled={publishing}
+                aria-busy={publishing}
               >
-                <Link2 size={13} />
-                View
+                {publishing ? <span className="publish-spinner" aria-hidden="true" /> : <Link2 size={13} />}
+                {publishing ? "Publishing…" : "Publish"}
               </button>
             )}
             <button

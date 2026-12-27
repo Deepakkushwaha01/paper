@@ -2,10 +2,22 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { mkdir, readFile, readdir, unlink, writeFile } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import path from 'node:path'
 
 const projectRoot = process.cwd()
 const contentRoot = path.join(projectRoot, 'content')
+const execFileAsync = promisify(execFile)
+async function runGit(args) {
+  return execFileAsync('git', args, {
+    cwd: projectRoot,
+    timeout: 120_000,
+    maxBuffer: 2 * 1024 * 1024,
+    windowsHide: true,
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+  })
+}
 const safeName = value => (value || 'Untitled').replace(/[<>:"/\\|?*\x00-\x1F]/g, '').trim().replace(/\s+/g, '-') || 'Untitled'
 
 async function savePageFiles(workspace, previousWorkspace = {}) {
@@ -56,7 +68,14 @@ async function saveWorkspace(workspace, workspaceId = '') {
 }
 
 function workspaceApi() {
+  let pendingPublishSha = null
   const middleware = async (req, res, next) => {
+    const requestPath = req.url?.split('?')[0]
+    const sendJson = (status, body) => {
+      res.statusCode = status
+      res.setHeader('Content-Type', 'application/json; charset=utf-8')
+      res.end(JSON.stringify(body))
+    }
     if (req.url?.split('?')[0] === '/api/workspaces' && req.method === 'GET') {
       try {
         const workspacesRoot = path.join(contentRoot, 'workspaces')
@@ -88,7 +107,64 @@ function workspaceApi() {
       }
       return
     }
-    if (req.url?.split('?')[0] !== '/api/workspace') return next()
+    if (requestPath === '/api/publish' && req.method === 'POST') {
+      try {
+        const branch = (await runGit(['branch', '--show-current'])).stdout.trim()
+        if (branch !== 'dev') return sendJson(409, { error: `Publishing requires the dev branch (current: ${branch || 'detached HEAD'}).` })
+        const existingStaged = (await runGit(['diff', '--cached', '--name-only'])).stdout.trim()
+        if (existingStaged) return sendJson(409, { error: 'Commit or unstage existing staged changes before publishing.' })
+        const changes = (await runGit(['status', '--porcelain', '--', 'content/'])).stdout.trim()
+        if (!changes && !pendingPublishSha) return sendJson(200, { unchanged: true })
+        if (!changes && pendingPublishSha) {
+          await runGit(['push', 'origin', 'dev'])
+          const sha = pendingPublishSha
+          pendingPublishSha = null
+          return sendJson(200, { sha })
+        }
+        await runGit(['add', '--', 'content/'])
+        const stagedFiles = (await runGit(['diff', '--cached', '--name-only'])).stdout.trim().split('\n').filter(Boolean)
+        if (!stagedFiles.length) return sendJson(200, { unchanged: true })
+        if (stagedFiles.some(file => !file.startsWith('content/'))) {
+          await runGit(['reset', '--', ...stagedFiles.filter(file => !file.startsWith('content/'))])
+          return sendJson(409, { error: 'Only workspace content can be published from this button.' })
+        }
+        await runGit(['commit', '-m', 'Publish workspace updates'])
+        const sha = (await runGit(['rev-parse', 'HEAD'])).stdout.trim()
+        pendingPublishSha = sha
+        await runGit(['push', 'origin', 'dev'])
+        pendingPublishSha = null
+        sendJson(200, { sha })
+      } catch (error) {
+        sendJson(500, { error: error.stderr?.trim() || error.message || 'Could not publish workspace changes.' })
+      }
+      return
+    }
+    if (requestPath === '/api/publish/status' && req.method === 'GET') {
+      try {
+        const sha = new URL(req.url, 'http://localhost').searchParams.get('sha') || ''
+        if (!/^[a-f0-9]{40}$/i.test(sha)) return sendJson(400, { error: 'Invalid publish commit.' })
+        const origin = (await runGit(['remote', 'get-url', 'origin'])).stdout.trim()
+        const remote = origin.match(/github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?$/i)
+        if (!remote) return sendJson(500, { error: 'The origin remote is not a GitHub repository.' })
+        const [, owner, rawRepo] = remote
+        const repo = rawRepo.replace(/\.git$/i, '')
+        const response = await fetch(`https://api.github.com/repos/${owner}/${repo}/actions/workflows/publish-pages.yml/runs?branch=dev&per_page=10`, {
+          headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'paper-workspace-publisher' },
+        })
+        if (!response.ok) return sendJson(502, { error: `Could not read GitHub Actions status (${response.status}).` })
+        const body = await response.json()
+        const run = body.workflow_runs?.find(item => item.head_sha?.toLowerCase() === sha.toLowerCase())
+        if (!run) return sendJson(200, { state: 'queued' })
+        const state = run.status !== 'completed'
+          ? run.status === 'queued' ? 'queued' : 'running'
+          : run.conclusion === 'success' ? 'success' : 'failure'
+        sendJson(200, { state, url: run.html_url, conclusion: run.conclusion })
+      } catch (error) {
+        sendJson(502, { error: error.message || 'Could not read GitHub Actions status.' })
+      }
+      return
+    }
+    if (requestPath !== '/api/workspace') return next()
     const workspaceId = new URL(req.url, 'http://localhost').searchParams.get('workspaceId') || ''
     if (req.method === 'GET') {
       try {

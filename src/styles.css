@@ -1531,6 +1531,21 @@ input:focus-visible {
   background: #e8ede3;
   border-color: #cdd5c5;
 }
+.publish-button:disabled {
+  cursor: wait;
+  opacity: 0.82;
+}
+.publish-spinner {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid #a7b19d;
+  border-top-color: #5e7054;
+  border-radius: 50%;
+  animation: publish-spin 0.7s linear infinite;
+}
+@keyframes publish-spin {
+  to { transform: rotate(360deg); }
+}
 .published-shell {
   min-height: 100vh;
   background: #faf9f6;
