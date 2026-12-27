@@ -37,6 +37,8 @@ jobs:
         run: npm ci
       - name: Build read-only published pages
         run: npm run publish:site
+      - name: Write deployment version marker
+        run: printf '{"sha":"%s","runId":"%s"}\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > dist-public/deploy-status.json
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:

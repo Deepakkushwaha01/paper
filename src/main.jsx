@@ -2129,10 +2129,15 @@ function App() {
         setToast("GitHub Pages is already up to date");
         return;
       }
-      for (let attempt = 0; attempt < 60; attempt += 1) {
-        const statusResponse = await fetch(`/api/publish/status?sha=${encodeURIComponent(result.sha)}`);
+      const startedAt = Date.now();
+      for (let attempt = 0; attempt < 180; attempt += 1) {
+        const statusResponse = await fetch(`/api/publish/status?sha=${encodeURIComponent(result.sha)}&startedAt=${startedAt}`);
         const status = await statusResponse.json().catch(() => ({}));
-        if (!statusResponse.ok) throw new Error(status.error || "Could not check deployment status.");
+        if (!statusResponse.ok) {
+          setPublishPhase("Waiting for GitHub Pages confirmation");
+          await new Promise((resolve) => setTimeout(resolve, 3000));
+          continue;
+        }
         setPublishProgress(status.progress ?? 5);
         setPublishPhase(status.phase || "Publishing to GitHub Pages");
         if (status.state === "success") {
@@ -2142,7 +2147,7 @@ function App() {
         if (status.state === "failure") throw new Error("GitHub Pages deployment failed. Check the Actions run.");
         await new Promise((resolve) => setTimeout(resolve, 3000));
       }
-      setToast("Publish is still running in GitHub Actions");
+      setToast("Could not confirm deployment. Check GitHub Actions.");
     } catch (error) {
       setToast(error.message || "Could not publish to GitHub Pages.");
     } finally {

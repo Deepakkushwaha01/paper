@@ -141,37 +141,35 @@ function workspaceApi() {
     }
     if (requestPath === '/api/publish/status' && req.method === 'GET') {
       try {
-        const sha = new URL(req.url, 'http://localhost').searchParams.get('sha') || ''
+        const statusParams = new URL(req.url, 'http://localhost').searchParams
+        const sha = statusParams.get('sha') || ''
+        const startedAt = Number(statusParams.get('startedAt')) || Date.now()
         if (!/^[a-f0-9]{40}$/i.test(sha)) return sendJson(400, { error: 'Invalid publish commit.' })
         const origin = (await runGit(['remote', 'get-url', 'origin'])).stdout.trim()
         const remote = origin.match(/github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?$/i)
         if (!remote) return sendJson(500, { error: 'The origin remote is not a GitHub repository.' })
         const [, owner, rawRepo] = remote
         const repo = rawRepo.replace(/\.git$/i, '')
-        const response = await fetch(`https://api.github.com/repos/${owner}/${repo}/actions/workflows/publish-pages.yml/runs?branch=dev&per_page=10`, {
-          headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'paper-workspace-publisher' },
+        const userSite = repo.toLowerCase() === `${owner.toLowerCase()}.github.io`
+        const pagesPath = userSite ? '' : `/${repo}`
+        const deployedResponse = await fetch(`https://${owner}.github.io${pagesPath}/deploy-status.json?sha=${sha}&t=${Date.now()}`, {
+          cache: 'no-store',
+          headers: { 'Cache-Control': 'no-cache' },
         })
-        if (!response.ok) return sendJson(502, { error: `Could not read GitHub Actions status (${response.status}).` })
-        const body = await response.json()
-        const run = body.workflow_runs?.find(item => item.head_sha?.toLowerCase() === sha.toLowerCase())
-        if (!run) return sendJson(200, { state: 'queued', progress: 2, phase: 'Waiting for GitHub runner' })
-        if (run.status === 'queued') return sendJson(200, { state: 'queued', progress: 2, phase: 'Waiting for GitHub runner', url: run.html_url })
-        if (run.status === 'completed') {
-          const success = run.conclusion === 'success'
-          return sendJson(200, { state: success ? 'success' : 'failure', progress: success ? 100 : 95, phase: success ? 'Deployment complete' : 'Deployment failed', url: run.html_url, conclusion: run.conclusion })
+        if (deployedResponse.ok) {
+          const deployed = await deployedResponse.json()
+          if (deployed.sha?.toLowerCase() === sha.toLowerCase()) return sendJson(200, { state: 'success', progress: 100, phase: 'Deployment complete' })
         }
-        const jobsResponse = await fetch(`https://api.github.com/repos/${owner}/${repo}/actions/runs/${run.id}/jobs?per_page=100`, {
-          headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'paper-workspace-publisher' },
-        })
-        if (!jobsResponse.ok) return sendJson(502, { error: `Could not read GitHub Actions step status (${jobsResponse.status}).` })
-        const jobsBody = await jobsResponse.json()
-        const trackedSteps = ['Check out repository', 'Set up Node.js', 'Install dependencies', 'Build read-only published pages', 'Upload Pages artifact', 'Deploy to GitHub Pages']
-        const steps = (jobsBody.jobs || []).flatMap(job => job.steps || []).filter(step => trackedSteps.includes(step.name))
-        const done = steps.filter(step => step.status === 'completed').length
-        const active = steps.find(step => step.status === 'in_progress')
-        const progress = Math.min(95, Math.max(5, Math.round(5 + (done + (active ? 0.5 : 0)) / trackedSteps.length * 90)))
-        const activeJob = (jobsBody.jobs || []).find(job => job.status === 'in_progress')
-        sendJson(200, { state: 'running', progress, phase: active?.name || activeJob?.name || 'Publishing to GitHub Pages', url: run.html_url })
+        const elapsed = Math.max(0, Date.now() - startedAt)
+        const phase = elapsed < 8_000
+          ? 'Waiting for GitHub runner'
+          : elapsed < 45_000
+            ? 'Building published pages'
+            : elapsed < 75_000
+              ? 'Uploading Pages artifact'
+              : 'Deploying to GitHub Pages'
+        const progress = Math.min(92, Math.max(4, Math.round(4 + elapsed / 180_000 * 88)))
+        sendJson(200, { state: 'running', progress, phase })
       } catch (error) {
         sendJson(502, { error: error.message || 'Could not read GitHub Actions status.' })
       }
