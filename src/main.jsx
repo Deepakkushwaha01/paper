@@ -635,6 +635,7 @@ function App() {
     savedRange = useRef(null),
     bootRef = useRef(false),
     userEditedRef = useRef(false),
+    editorDirtyPageIdRef = useRef(null),
     saveVersionRef = useRef(0),
     historyRef = useRef({ pageId: null, undo: [], redo: [] }),
     currentIdRef = useRef(currentId),
@@ -706,7 +707,7 @@ function App() {
     clearTimeout(contentSaveTimer.current);
     clearTimeout(saveTimer.current);
     const saveVersion = ++saveVersionRef.current;
-    const editorChanged = Boolean(current && editorRef.current && editorRef.current.innerHTML !== current.html);
+    const editorChanged = Boolean(current && editorDirtyPageIdRef.current === current.id && editorRef.current && editorRef.current.innerHTML !== current.html);
     const next =
       editorChanged
         ? {
@@ -737,6 +738,7 @@ function App() {
       }
       setSaved(true);
       if (notify) setToast("Everything is up to date");
+      editorDirtyPageIdRef.current = null;
       return true;
     }
     userEditedRef.current = true;
@@ -757,6 +759,7 @@ function App() {
         setRepoAvailable(true);
         setSaved(true);
         if (notify) setToast("Changes saved");
+        editorDirtyPageIdRef.current = null;
       }
       return true;
     } catch {
@@ -778,7 +781,7 @@ function App() {
       saveVersionRef.current++;
       clearTimeout(saveTimer.current);
       clearTimeout(contentSaveTimer.current);
-      if (current && editorRef.current) {
+      if (current && editorRef.current && editorDirtyPageIdRef.current === current.id && editorRef.current.innerHTML !== current.html) {
         const next = {
           ...data,
           pages: pages.map((page) =>
@@ -795,6 +798,7 @@ function App() {
         setData(next);
         setSaved(false);
       }
+      editorDirtyPageIdRef.current = null;
       return;
     }
     void saveChanges({ notify: false });
@@ -850,6 +854,7 @@ function App() {
     void load()
   }, []);
   useEffect(() => {
+    editorDirtyPageIdRef.current = null;
     if (
       current &&
       editorRef.current &&
@@ -857,8 +862,6 @@ function App() {
     ) {
       editorRef.current.innerHTML = current.html || "";
       normalizeGeminiTimelines(editorRef.current);
-      if (editorRef.current.innerHTML !== (current.html || ""))
-        updateEditorHtmlRef.current?.(current.id, editorRef.current.innerHTML);
     }
     historyRef.current = { pageId: currentId, undo: [], redo: [] };
     setHistoryVersion((version) => version + 1);
@@ -955,6 +958,7 @@ function App() {
     persist(next);
   };
   const updateEditorHtml = (id, html, syncEdit = null) => {
+    editorDirtyPageIdRef.current = id;
     const updatedHtml = html;
     const nextPages = pages.map((page) => {
       let pageHtml = page.id === id ? updatedHtml : page.html,
@@ -1088,7 +1092,7 @@ function App() {
       return;
     }
     const editorHtml = current && editorRef.current ? editorRef.current.innerHTML : null;
-    const currentPageChanged = Boolean(current && editorHtml !== current.html);
+    const currentPageChanged = Boolean(current && editorDirtyPageIdRef.current === current.id && editorHtml !== current.html);
     const oldData = currentPageChanged ? {
       ...data,
       pages: pages.map((page) => page.id === current.id ? { ...page, html: editorHtml, updatedAt: Date.now() } : page),
@@ -2019,6 +2023,7 @@ function App() {
         });
     const pageId = current.id,
       html = editor.innerHTML;
+    editorDirtyPageIdRef.current = pageId;
     clearTimeout(contentSaveTimer.current);
     contentSaveTimer.current = setTimeout(
       () => updateEditorHtml(pageId, html, syncEdit),
